@@ -1769,7 +1769,7 @@ function pace(){
   const targetRows=S.pace.filter(r=>selected.includes(r.property)&&r.year_no===ty&&r.month_no===mo);
   if(!targetRows.length) {
     const tabs=[0,1,2,3,4].map(o=>{const dt=new Date(currentYear,currentMonth-1+o,1);const label=o===0?'This month':(o===1?60:o===2?90:o===3?120:150)+' days';return `<button class="tab${(+S.po||0)===o?' on':''}" data-a="po:${o}">${label} · ${MN[dt.getMonth()]}</button>`;}).join('');
-    $('#view').innerHTML=`<div class="bar">${sharedPropertyFilter()}${tabs}</div>${empty('No Pace snapshots recorded yet for '+MN[mo-1]+' '+ty+'. Upload the ADR Pace report to start its history.')}`;
+    $('#view').innerHTML=`<div class="bar">${sharedPropertyFilter()}${tabs}</div><div class="p"><h3>No Pace history for ${MN[mo-1]} ${ty}</h3><p class="note">No ADR Pace snapshots have been recorded for this stay month yet. Upload the ADR Pace report to start its history.</p></div>`;
     return;
   }
   const snapshotDates=[...new Set(targetRows.map(r=>r.snapshot_date))].sort();
