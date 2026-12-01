@@ -2109,6 +2109,8 @@ function res(){
   <div class="p res-scroll-card"><h3>By booking date</h3><div class="res-table-scroll">${tbl(['Booking date','Bookings','Cancelled','Cancel rate'],grp(r=>r.booking_date||'').map(([k,a])=>[k?fd(k):'–',fmt(a.length),fmt(a.filter(Cn).length),pct(a.filter(Cn).length/a.length)]))}</div>
   <p class="note">OTA ${fmt(ota)} (${pct(rs.length?ota/rs.length:NaN)}) · Direct ${fmt(rs.filter(r=>r.source_category==='Direct').length)}</p></div></div>
   <div class="p"><h3>Latest reservations</h3>${tbl(['Property','Guest name','Room type','Source','Check-in','Nights','Total','Status'],[...rs].sort((a,b)=>(b.booking_date||'')<(a.booking_date||'')?-1:1).slice(0,15).map(r=>[S.pm[r.property]?.name||r.property,r.guest_name||'–',r.room_type||'–',r.source||'–',r.check_in?fd(r.check_in):'–',fmt(r.room_nights),Cn(r)?`<s>${php(r.suggested_deposit)}</s>`:php(r.grand_total),Cn(r)?'<span class="dn">Cancelled</span>':r.status]))}</div>`;
+  const bookingMonthSelect=$('#resBookingMonth');
+  if(bookingMonthSelect)bookingMonthSelect.onchange=e=>{S.resBookingMonth=e.target.value;res();};
   bind(['st','sr','bm'], res);
 }
   /* Cancellations: revenue lost, cancellation window and sources */
@@ -2512,7 +2514,7 @@ const A = {
   next: () => { const p=S.pk; if (++p.vm>11){ p.vm=0; p.vy++; } },
   no: () => { S.pk.open=null; },
   ok: () => { const p=S.pk; if (!p.ds) return; S.rg[p.open]={s:p.ds,e:p.de||p.ds}; p.open=null; },
-  rs: () => { S.rg={book:null,cin:null,cout:null}; S.pk.open=null; S.f.st=S.f.sr=S.f.cs='ALL'; S.f.cg='book'; S.dd=null; },
+  rs: () => { S.rg={book:null,cin:null,cout:null}; S.resBookingMonth=today().slice(0,7); S.pk.open=null; S.f.st=S.f.sr=S.f.cs='ALL'; S.f.cg='book'; S.dd=null; },
   po: o => { S.po=+o; }, ex: () => { S.ex=!S.ex; }, rptExport: () => exportReportExcel(), rptCSV: () => exportReportCSV(),
   dd: v => { const [kind,d,c]=v.split(':'); S.dd={kind,d:+d,c}; }, ddx: () => { S.dd=null; },
   us: async id => {
