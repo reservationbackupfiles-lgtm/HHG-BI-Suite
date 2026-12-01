@@ -1786,23 +1786,39 @@ function compare(){
   mk('#c0','line',MN,[y-1,y,y+1].map((v,i)=>({...ds(v,ser[i],[C2,C1,C3][i]),tension:.25,borderDash:i===2?[6,5]:[]})),mfmt);
 }
 
-/* Pace: room nights on the books for a month, one column per upload day */
+/* Pace: room nights on the books for a target month, using snapshots from the current calendar month */
 function pace(){
   $('#ttl').textContent = 'Pace';
-  if (!S.pace.length) return empty('No Pace history yet. Upload ADR reports daily to build historical Pace.');
+  if (!S.pace.length) return empty('No Pace history yet. Upload ADR Pace reports daily to build historical Pace.');
 
-  // Target stay month follows today's calendar. Snapshot history is cumulative:
-  // retain every upload date (including prior months) for the selected stay month.
-  const todayKey=today(), currentYear=+todayKey.slice(0,4), currentMonth=+todayKey.slice(5,7);
-  const target=new Date(currentYear,currentMonth-1+(+S.po||0),1);
+  const todayKey=today();
+  const currentYear=+todayKey.slice(0,4), currentMonth=+todayKey.slice(5,7);
+  const currentSnapshotMonth=todayKey.slice(0,7);
+  const offset=Math.max(0,Math.min(4,Number(S.po)||0));
+  const target=new Date(currentYear,currentMonth-1+offset,1);
   const ty=target.getFullYear(), mo=target.getMonth()+1, stayDays=dim(ty,mo);
   const selected=selectedCodes();
-  const targetRows=S.pace.filter(r=>selected.includes(r.property)&&r.year_no===ty&&r.month_no===mo);
-  if(!targetRows.length) {
-    const tabs=[0,1,2,3,4].map(o=>{const dt=new Date(currentYear,currentMonth-1+o,1);const label=o===0?'This month':(o===1?60:o===2?90:o===3?120:150)+' days';return `<button class="tab${(+S.po||0)===o?' on':''}" data-a="po:${o}">${label} · ${MN[dt.getMonth()]}</button>`;}).join('');
-    $('#view').innerHTML=`<div class="bar">${sharedPropertyFilter()}${tabs}</div><div class="p"><h3>No Pace history for ${MN[mo-1]} ${ty}</h3><p class="note">No ADR Pace snapshots have been recorded for this stay month yet. Upload the ADR Pace report to start its history.</p></div>`;
+
+  // Keep the target stay month, but restart its visible snapshot timeline every calendar month.
+  // Example: on Dec 1, the Dec and Jan pace views both start with snapshots uploaded Dec 1.
+  const targetRows=S.pace.filter(r=>
+    selected.includes(r.property) &&
+    r.year_no===ty &&
+    r.month_no===mo &&
+    String(r.snapshot_date||'').slice(0,7)===currentSnapshotMonth
+  );
+
+  const tabs=[0,1,2,3,4].map(o=>{
+    const dt=new Date(currentYear,currentMonth-1+o,1);
+    const label=o===0?'This month':(o===1?60:o===2?90:o===3?120:150)+' days';
+    return `<button class="tab${offset===o?' on':''}" data-a="po:${o}">${label} · ${MN[dt.getMonth()]}</button>`;
+  }).join('');
+
+  if(!targetRows.length){
+    $('#view').innerHTML=`<div class="bar">${sharedPropertyFilter()}${tabs}</div><div class="p"><h3>No Pace history for ${MN[mo-1]} ${ty}</h3><p class="note">No Pace snapshots have been uploaded during ${MN[currentMonth-1]} ${currentYear} for this stay month. The snapshot timeline restarts on the first day of each calendar month. Historical uploads remain stored.</p></div>`;
     return;
   }
+
   const snapshotDates=[...new Set(targetRows.map(r=>r.snapshot_date))].sort();
   const latestSnapshot=snapshotDates[snapshotDates.length-1];
   const previousSnapshot=snapshotDates.length>1?snapshotDates[snapshotDates.length-2]:null;
@@ -1829,19 +1845,17 @@ function pace(){
   body+=`<tr><td class="f"><button class="lb" data-a="ex">Added since last upload</button><small>change from previous snapshot</small></td>${snapshotDates.map((date,i)=>add(tot,i)).join('')}</tr>`;
   body+=cs.map(p=>`<tr class="sub"><td class="f"><b>${p.name}</b><small>added since previous snapshot</small></td>${snapshotDates.map((date,i)=>add(ser[p.code],i)).join('')}</tr>`).join('');
   const t=tot[latestIndex],pr=previousSnapshot?tot[latestIndex-1]:null;
-  const currentMonthDates=snapshotDates.filter(d=>d.slice(0,7)===todayKey.slice(0,7));
+  const currentMonthDates=snapshotDates;
   const currentMonthDay=+todayKey.slice(8,10);
   const missing=Math.max(0,currentMonthDay-currentMonthDates.length);
-  const tabs=[0,1,2,3,4].map(o=>{const dt=new Date(currentYear,currentMonth-1+o,1);const label=o===0?'This month':(o===1?60:o===2?90:o===3?120:150)+' days';return `<button class="tab${(+S.po||0)===o?' on':''}" data-a="po:${o}">${label} · ${MN[dt.getMonth()]}</button>`;}).join('');
   $('#view').innerHTML=`<div class="bar">${sharedPropertyFilter()}${tabs}</div><div class="cards">
    <div class="c"><small>Room nights on the books</small><b>${fmt(t)}</b><i>latest snapshot: ${latestSnapshot}</i></div>
    <div class="c"><small>Occupancy for the month</small><b>${pct(TA?t/TA:NaN)}</b><i>of ${fmt(TA)} room nights</i></div>
-   <div class="c"><small>Added since the previous upload</small><b class="up">${pr==null?'–':(t-pr>=0?'+':'')+fmt(t-pr)}</b><i>${pr==null?'No earlier snapshot':fmt(pr)+' before'}</i></div>
+   <div class="c"><small>Added since the previous upload</small><b class="up">${pr==null?'–':(t-pr>=0?'+':'')+fmt(t-pr)}</b><i>${pr==null?'No earlier snapshot this month':fmt(pr)+' before'}</i></div>
    <div class="c"><small>Missing uploads this month</small><b class="${missing?'dn':''}">${missing}</b><i>calendar days without a snapshot so far</i></div></div>
-  <div class="p"><h3>Room nights on the books for ${MN[mo-1]} ${ty}, by snapshot upload date</h3><p class="note"><b>Stay month:</b> ${MN[mo-1]} ${ty} &nbsp;·&nbsp; <b>Snapshot history:</b> ${snapshotDates[0]} to ${latestSnapshot}. Previous months' uploads are retained; a new month starts a new date sequence at day 1.</p><table class="dm${S.ex?' open':''}">${head}${body}</table>
-  <p class="note">Each column is an actual ADR Pace upload date. Historical snapshots remain visible across month-end; percentages show booked room nights against the selected stay month's room capacity.</p></div>`;
+  <div class="p"><h3>Room nights on the books for ${MN[mo-1]} ${ty}, by snapshot upload date</h3><p class="note"><b>Stay month:</b> ${MN[mo-1]} ${ty} &nbsp;·&nbsp; <b>Snapshot period:</b> ${currentSnapshotMonth}-01 to ${latestSnapshot}. The visible snapshot timeline resets on the first day of each calendar month; older snapshots remain stored in the database.</p><table class="dm${S.ex?' open':''}">${head}${body}</table>
+  <p class="note">Each column is an actual ADR Pace upload date from the current calendar month only. Percentages show booked room nights against the selected stay month's room capacity.</p></div>`;
 }
-
 /* Day grid (bookings received / cancelled): rows = days, columns = hotels. Click a number for the bookings behind it. */
 const sm = (x,k) => x.reduce((s,r)=>s+(+r[k]||0),0);
 function dayGrid(a, o){
