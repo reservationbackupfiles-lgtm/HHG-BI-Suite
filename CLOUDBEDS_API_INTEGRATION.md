@@ -102,3 +102,16 @@ The Cloudbeds API page now provides an admin-only property mapping editor. It sa
 See [CLOUDBEDS_DATA_MAPPING.md](./CLOUDBEDS_DATA_MAPPING.md) for the proposed field-level contract, current application destinations, duplicate keys, date/currency rules and pre-sync validation checklist.
 
 **Live-schema caution:** the committed legacy `schema.sql` does not describe the current deployed database. It defines `properties.code` and legacy reporting tables, while the live `properties` table reported by the user uses `id, name, rooms, sort`, and the current frontend queries `adr_daily`, `adr_history`, `pace_snapshots`, `cancellations` and `transaction_details`. Do not rerun `schema.sql` against the live project. Obtain a current schema export before proposing further database changes.
+
+## Hybrid ingestion foundation (2026-12-01)
+
+Added `supabase/migrations/202612010001_hybrid_ingestion.sql` as an additive migration for the current application schema. It creates `ingestion_batches` and adds nullable provenance columns (`ingestion_source`, `sync_batch_id`, `source_file`, `external_id`) to the current ADR, reservation, pace, cancellation, and transaction tables when those tables exist.
+
+- `ingestion_source` is separate from the existing reservation `source` field, which means booking channel.
+- Historical rows are not automatically labeled as manual because their provenance has not been independently verified.
+- `external_id` remains null until Cloudbeds returns a confirmed stable record identifier.
+- The migration does not enable API synchronization or alter existing business data.
+- Apply this migration to the correct Supabase project before enabling any frontend writes to these new columns.
+- The existing manual uploader remains the current operating workflow. The UI has not yet been switched to write batch provenance; that is the next implementation step and must be tested against the live schema after this migration is applied.
+
+Do not run the legacy root `schema.sql` against the live project.
