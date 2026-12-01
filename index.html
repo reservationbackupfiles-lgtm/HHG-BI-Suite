@@ -1584,7 +1584,7 @@ function api(){
   if(S.role!=='admin') return empty('Admins only.');
   const properties=(S.props||[]).map(p=>{
     const code=String(p.code||'');
-    const note=code==='HNBR'?'Inventory reference: 26 rooms.':code==='JBH'?'HHG property code: JBH.':'Cloudbeds ID must be confirmed from Cloudbeds before verification.':'Cloudbeds ID must be confirmed from Cloudbeds before verification.';
+    const note=code==='HNBR'?'Inventory reference: 26 rooms.':code==='JBH'?'HHG property code: JBH.':'Cloudbeds ID must be confirmed from Cloudbeds before verification.';
     return [p.name||code,code,note];
   });
   $('#view').innerHTML=`
