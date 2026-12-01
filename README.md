@@ -28,7 +28,7 @@ Upload & logs > choose the property > attach the reports > Upload. Repeat per pr
 | Pace Report | Saved as a snapshot. The date comes from the file's "Generated at" line (Philippine time) unless you type one. Older snapshots are kept. |
 
 Every upload (success or error) is written to `upload_log`: time, user, property, report, rows, result. The Upload & logs page shows any day's summary.
-The Pace screen needs one Pace Report upload per property per day to build its daily record table.
+The Pace screen needs one Pace Report upload per property per day to build its daily record table. Historical snapshot dates are retained across month-end and are not generated automatically by the calendar.\n\n## Data freshness\n\nThe app reloads Supabase-backed data every five minutes while the signed-in app is visible, and when the browser tab becomes active again. This refresh only reads data already stored in Supabase; it does **not** fetch Cloudbeds data. New Cloudbeds data still requires a manual report upload until the Cloudbeds API sync is implemented, deployed, and reconciled.
 
 ## How the numbers work
 - Room revenue = ADR report "Room Rates". Rooms sold = "Accommodations Booked".
