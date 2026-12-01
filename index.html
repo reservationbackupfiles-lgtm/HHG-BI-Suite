@@ -764,6 +764,7 @@ tr.tot td{border-top:2px solid var(--hhg-emerald)}
       <span id="d"></span>
       <small id="t"></small>
       <small id="acc"></small>
+      <small id="dataFreshness" aria-live="polite">Data refresh: waiting for first load</small>
     </div>
   </div>
 </div>
@@ -985,6 +986,7 @@ async function start(user){
 
   $('#view').innerHTML = '<p class="mu">Loading…</p>';
   await load();
+  lastSuccessfulRefresh=new Date();updateFreshness();
   show(S.view);
 }
 function sourceCategory(value){
@@ -1002,10 +1004,10 @@ async function load(){
       fetchAll('adr_history').catch(e => { console.warn('ADR history unavailable; using existing Pace snapshots.', e); return []; }),
       fetchAll('cancellations').catch(e => { console.warn('Cancellation data unavailable for Daily Pickup.', e); return []; })
     ]);
-    const codeByName = {'H Hotel':'HHO','J Boutique Hotel':'HJH','Nacpan Beach Glamping':'HNBG','Nacpan Beach Resort':'HNBR','Nacpan Beach Villas':'HNBV','Piece Lio':'HPCL','S Resort':'HSR','Z Garden Hotel':'HZG','Villa V':'HVV'};
+    const codeByName = {'H Hotel':'HHO','J Boutique Hotel':'JBH','Nacpan Beach Glamping':'HNBG','Nacpan Beach Resort':'HNBR','Nacpan Beach Villas':'HNBV','Piece Lio':'HPCL','S Resort':'HSR','Z Garden Hotel':'HZG','Villa V':'HVV'};
     // HHG room inventory confirmed by user (11 Nov 2026). This is the
     // capacity source for occupancy, pace, and room-night calculations.
-    const roomCountByCode = {HHO:41,HSR:44,HNBR:26,HNBG:18,HNBV:15,HPCL:36,HZG:28,HJH:14,HVV:39};
+    const roomCountByCode = {HHO:41,HSR:44,HNBR:26,HNBG:18,HNBV:15,HPCL:36,HZG:28,JBH:14,HVV:39};
     S.props = rawProps.map(p=>{
       const code = codeByName[p.name]||String(p.id);
       const rooms = roomCountByCode[code] ?? (+p.rooms||0);
@@ -1062,27 +1064,56 @@ async function load(){
 
 const refreshBtn = document.getElementById('refreshData');
 
-if (refreshBtn) {
-  refreshBtn.addEventListener('click', async () => {
-    refreshBtn.disabled = true;
-    refreshBtn.textContent = 'Refreshing...';
-
-    try {
-      const ok = await load();
-      if (!ok) throw new Error('Could not load data. Check the message on the page.');
-      show(S.view);
-      refreshBtn.textContent = '✓ Refreshed';
-    } catch (error) {
-      console.error('Refresh failed:', error);
-      refreshBtn.textContent = 'Refresh Failed';
-    }
-
-    setTimeout(() => {
-      refreshBtn.disabled = false;
-      refreshBtn.textContent = '↻ Refresh Data';
-    }, 2000);
-  });
+let liveRefreshBusy=false, lastCalendarDate=today(), lastSuccessfulRefresh=null;
+function updateFreshness(){
+  const el=$('#dataFreshness'); if(!el)return;
+  el.textContent=lastSuccessfulRefresh
+    ? 'Data updated '+lastSuccessfulRefresh.toLocaleTimeString('en-PH',{timeZone:'Asia/Manila',hour:'2-digit',minute:'2-digit'})+' · auto-refresh every 5 min'
+    : 'Data refresh: waiting for first load';
 }
+async function refreshLiveData({quiet=true,forceRender=true}={}){
+  if(liveRefreshBusy||!S.user||document.hidden)return;
+  liveRefreshBusy=true;
+  const button=$('#refreshData');
+  if(button&&!quiet){button.disabled=true;button.textContent='Refreshing…';}
+  try{
+    const ok=await load();
+    if(!ok)throw new Error('Data refresh failed.');
+    lastSuccessfulRefresh=new Date();updateFreshness();
+    if(forceRender&&S.view!=='admin'&&S.view!=='users')show(S.view);
+    if(button&&!quiet)button.textContent='✓ Refreshed';
+    return true;
+  }catch(error){
+    console.error('HHG BI live refresh failed:',error);
+    const el=$('#dataFreshness');if(el)el.textContent='Auto-refresh failed · '+(error.message||'Check connection');
+    if(button&&!quiet)button.textContent='Refresh failed';
+    return false;
+  }finally{
+    liveRefreshBusy=false;
+    if(button&&!quiet)setTimeout(()=>{button.disabled=false;button.textContent='↻ Refresh Data';},1800);
+  }
+}
+if(refreshBtn)refreshBtn.addEventListener('click',()=>refreshLiveData({quiet:false}));
+/* Poll Supabase while the app is open. The date rollover resets month-relative views. */
+setInterval(()=>{
+  if(!S.user||document.hidden)return;
+  const now=today();
+  if(now!==lastCalendarDate){
+    lastCalendarDate=now;
+    S.reportMonth=now.slice(0,7);
+    S.logDate=now;
+    S.po=0;
+    S.f.year=+now.slice(0,4);
+    S.f.month='ALL';
+    refreshLiveData({quiet:true,forceRender:true});
+    return;
+  }
+  refreshLiveData({quiet:true,forceRender:true});
+},300000);
+document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden&&S.user)refreshLiveData({quiet:true,forceRender:true});
+});
+
   
 /* Shared property filter used across report pages */
 function sharedPropertyFilter(){
@@ -1380,7 +1411,7 @@ function recon(){
     box.innerHTML=`
       <div class="rm-section-head"><div><span class="rm-overline">ACCOMMODATION REVENUE MONITORING</span><h3>Revenue overview</h3><p>Selected transaction population · Room revenue grouped by Service Date.</p></div><span class="rm-period">${fmt(filtered.length)} records</span></div>
       <p class="rm-filter-note">${escapeHtml(periodLabel)}</p>
-      <p class="rm-filter-note">Duplicate-import control: ${fmt(excludedDuplicateRows)} November source rows excluded for HHO, HJH and HNBG because they are already represented in their reconciled historical files. The same source file remains included for the other properties.</p>
+      <p class="rm-filter-note">Duplicate-import control: ${fmt(excludedDuplicateRows)} November source rows excluded for HHO, JBH and HNBG because they are already represented in their reconciled historical files. The same source file remains included for the other properties.</p>
       <div class="rm-kpis rm-kpis-primary" id="rmOverview">
         <div class="c rm-kpi-main"><small>ROOM REVENUE</small><b>${money(roomRevenue)}</b><i>${fmt(roomRows.length)} posted room-charge records · Service Date</i></div>
         <div class="c"><small>ANCILLARY REVENUE</small><b>${money(ancillary)}</b><i>Items, add-ons and services · signed amount</i></div>
@@ -1553,7 +1584,7 @@ function api(){
   if(S.role!=='admin') return empty('Admins only.');
   const properties=(S.props||[]).map(p=>{
     const code=String(p.code||'');
-    const note=code==='HNBR'?'Inventory reference: latest HHG correction is 26 rooms.':'Cloudbeds ID must be confirmed from Cloudbeds before verification.';
+    const note=code==='HNBR'?'Inventory reference: 26 rooms.':code==='JBH'?'HHG property code: JBH.':'Cloudbeds ID must be confirmed from Cloudbeds before verification.':'Cloudbeds ID must be confirmed from Cloudbeds before verification.';
     return [p.name||code,code,note];
   });
   $('#view').innerHTML=`
@@ -2393,17 +2424,7 @@ async function doUpload(){
       } else if(rep==='Reservations'){
         const r = Imp.parseRes(rows, prop.code);
 
-console.log('RESERVATION IMPORT DIAGNOSTIC', {
-  guestNamesFound: r.rows.filter(x => x.guest_name).length,
-  totalRows: r.rows.length,
-  sample: r.rows
-    .filter(x => String(x.reservation_no) === '2013029807870')
-    .map(x => ({
-      reservation_no: x.reservation_no,
-      guest_name: x.guest_name
-    }))
-});
-        if(!r.rows.length)throw new Error('No reservations found in the file.');
+if(!r.rows.length)throw new Error('No reservations found in the file.');
         const mapped=r.rows.filter(x=>x.reservation_no).map(x=>({property_id:propertyId,reservation_no:String(x.reservation_no),booking_date:x.booking_date,check_in:x.check_in,check_out:x.check_out,nights:x.room_nights||0,revenue:x.grand_total||0,suggested_deposit:x.suggested_deposit||0,status:x.status||'',source:x.source||'',source_category:x.source_category||sourceCategory(x.source),guest_name:x.guest_name||null,room_type:x.room_type||null}));
         const skipped=r.rows.length-mapped.length;
         if(!mapped.length)throw new Error('No rows with reservation numbers were found; no existing data was changed.');
