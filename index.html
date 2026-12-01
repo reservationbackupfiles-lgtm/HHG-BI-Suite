@@ -798,7 +798,7 @@ const pct = n => n==null||isNaN(n) ? '–' : (n*100).toFixed(1)+'%';
 const pad = n => String(n).padStart(2,'0');
 const dim = (y,m) => new Date(y,m,0).getDate();
 const today = () => new Date(Date.now()+8*36e5).toISOString().slice(0,10);
-const S = {role:'viewer',user:null,props:[],pm:{},adr:[],res:[],cancellations:[],pace:[],view:'dash',reportType:'pace',reportMonth:today().slice(0,7),reportPage:1,reportPageSize:10,f:{},rg:{book:null,cin:null,cout:null},pk:{open:null},po:0,paceEntryMonth:today().slice(0,7),paceStayMonth:today().slice(0,7),resBookingMonth:today().slice(0,7),ex:false,logDate:today(),logPage:1,selectedProps:null,draftProps:null,propMenuOpen:false,dsrc:{},dd:null};
+const S = {role:'viewer',user:null,props:[],pm:{},adr:[],res:[],cancellations:[],pace:[],view:'dash',reportType:'pace',reportMonth:today().slice(0,7),reportPage:1,reportPageSize:10,f:{},rg:{book:null,cin:null,cout:null},pk:{open:null},po:0,paceEntryMonth:today().slice(0,7),paceStayMonth:today().slice(0,7),resBookingMonth:today().slice(0,7),reportEntryMonth:today().slice(0,7),ex:false,logDate:today(),logPage:1,selectedProps:null,draftProps:null,propMenuOpen:false,dsrc:{},dd:null};
 let charts = [];
 
 /* clock */
@@ -1106,6 +1106,7 @@ setInterval(()=>{
     S.paceEntryMonth=now.slice(0,7);
     S.paceStayMonth=now.slice(0,7);
     S.resBookingMonth=now.slice(0,7);
+    S.reportEntryMonth=now.slice(0,7);
     S.f.year=+now.slice(0,4);
     S.f.month=+now.slice(5,7);
     refreshLiveData({quiet:true,forceRender:true});
@@ -1876,7 +1877,8 @@ function buildReportData(){
   const month=S.reportMonth||today().slice(0,7), type=S.reportType||'pace', codes=selectedCodes();
   const props=Object.fromEntries(S.props.map(p=>[p.code,p]));
   if(type==='pace'){
-    const rows=S.pace.filter(r=>r.year_no===+month.slice(0,4)&&r.month_no===+month.slice(5,7)&&codes.includes(r.property))
+    const entryMonth=S.reportEntryMonth||today().slice(0,7);
+    const rows=S.pace.filter(r=>r.year_no===+month.slice(0,4)&&r.month_no===+month.slice(5,7)&&String(r.snapshot_date||'').slice(0,7)===entryMonth&&codes.includes(r.property))
       .sort((a,b)=>a.snapshot_date.localeCompare(b.snapshot_date)||a.property.localeCompare(b.property));
     const detail=rows.map(r=>({
       'Stay Month':month,'Property':props[r.property]?.name||r.property,'Property Code':r.property,
@@ -1884,7 +1886,7 @@ function buildReportData(){
       'Room Night Capacity':(props[r.property]?.total_rooms||0)*dim(r.year_no,r.month_no),
       'Occupancy on Books':((props[r.property]?.total_rooms||0)*dim(r.year_no,r.month_no))?((+r.ty_rooms_sold||0)/((props[r.property]?.total_rooms||0)*dim(r.year_no,r.month_no))):null
     }));
-    return {title:`Pace History - ${reportMonthLabel(month)}`,rows:detail,headers:['Stay Month','Property','Property Code','Upload Date','Room Nights on the Books','Room Night Capacity','Occupancy on Books'],note:'Historical daily snapshots for the selected stay month. Upload Date is the date the ADR/Pace file was uploaded; it is not the stay date.'};
+    return {title:`Pace History - ${reportMonthLabel(month)}`,rows:detail,headers:['Stay Month','Property','Property Code','Upload Date','Room Nights on the Books','Room Night Capacity','Occupancy on Books'],note:'Historical daily snapshots for the selected stay month, limited to the selected Entry Month. Upload Date is when the Pace file was generated/uploaded; it is not the stay date.'};
   }
   if(type==='monthly'){
     const source=S.adr.filter(r=>`${r.year}-${pad(r.month)}`===month&&codes.includes(r.property));
@@ -1958,6 +1960,7 @@ function reports(){
     ['cancellations','Cancellations Register']
   ];
   const data=buildReportData();
+  const entryMonthFilter=S.reportType==='pace'?`<div class="filter-pill"><span>Entry Month</span><input id="reportEntryMonth" type="month" value="${reportEsc(S.reportEntryMonth||today().slice(0,7))}" style="width:145px;border:0;padding:4px;background:transparent;color:var(--ink);font-weight:700"></div>`:'';
   const paginated=['reservations','cancellations'].includes(S.reportType);
   const pageSize=paginated?(+S.reportPageSize||10):Math.max(data.rows.length,1);
   const total=data.rows.length;
@@ -1988,7 +1991,7 @@ function reports(){
   $('#view').innerHTML=`
     <div class="bar">${sharedPropertyFilter()}
       <div class="filter-pill"><span>Report</span><select id="reportType">${reportOptions.map(([v,l])=>`<option value="${v}"${S.reportType===v?' selected':''}>${l}</option>`).join('')}</select></div>
-      <div class="filter-pill"><span>Month</span><input id="reportMonth" type="month" value="${reportEsc(S.reportMonth)}" style="width:145px;border:0;padding:4px;background:transparent;color:var(--ink);font-weight:700"></div>
+      <div class="filter-pill"><span>Stay Month</span><input id="reportMonth" type="month" value="${reportEsc(S.reportMonth)}" style="width:145px;border:0;padding:4px;background:transparent;color:var(--ink);font-weight:700"></div>${entryMonthFilter}
     </div>
     <div class="cards">
       <div class="c"><small>Report</small><b style="font-size:17px">${reportEsc(data.title)}</b><i>Selected reporting period</i></div>
@@ -2009,6 +2012,8 @@ function reports(){
     </div>`;
   $('#reportType').onchange=e=>{S.reportType=e.target.value;S.reportPage=1;reports();};
   $('#reportMonth').onchange=e=>{if(e.target.value){S.reportMonth=e.target.value;S.reportPage=1;reports();}};
+  const entryMonthInput=$('#reportEntryMonth');
+  if(entryMonthInput)entryMonthInput.onchange=e=>{if(e.target.value){S.reportEntryMonth=e.target.value;S.reportPage=1;reports();}};
   const sizeSelect=$('#reportPageSize');
   if(sizeSelect) sizeSelect.onchange=e=>{S.reportPageSize=+e.target.value;S.reportPage=1;reports();};
   document.querySelectorAll('[data-rpt-page]').forEach(b=>b.onclick=()=>{S.reportPage=+b.dataset.rptPage;reports();});
