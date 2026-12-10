@@ -1822,6 +1822,8 @@ function pace(){
   const latestDates=[...byProp.values()].map(x=>x.latest).filter(Boolean).sort();
   const latestUpload=latestDates.at(-1)||null;
   const missing=props.filter(p=>!byProp.get(p.code).latest).length;
+  const missingProperties=props.filter(p=>!byProp.get(p.code).latest);
+  const missingPropertyLabel=missingProperties.length?missingProperties.map(p=>p.code).join(', '):'None';
   const capFor=p=>(+p.total_rooms||0)*days;
   const capacity=props.reduce((n,p)=>n+capFor(p),0);
   const sum=m=>[...m.values()].reduce((n,v)=>n+(Number.isFinite(v)?v:0),0);
@@ -1876,7 +1878,7 @@ function pace(){
     '<div class="c"><small>Room nights on the books</small><b>'+(monthRows.length?fmt(latestTotal):'–')+'</b><i>latest upload: '+(latestUpload||'no record')+'</i></div>'+
     '<div class="c"><small>Occupancy for the month</small><b>'+(monthRows.length?pct(capacity?latestTotal/capacity:NaN):'–')+'</b><i>of '+fmt(capacity)+' room nights</i></div>'+
     '<div class="c"><small>Added since the previous upload</small><b class="'+(added>=0?'up':'dn')+'">'+addedLabel+'</b><i>'+priorLabel+'</i></div>'+
-    '<div class="c"><small>Missing uploads</small><b class="'+(missing?'dn':'')+'">'+missing+'</b><i>properties with no upload for this stay month</i></div></div>'+
+    '<div class="c"><small>Missing uploads</small><b class="'+(missing?'dn':'')+'">'+missing+'</b><i>'+(missing?'Missing properties: '+missingPropertyLabel:'All selected properties have a snapshot')+'</i></div></div>'+
     '<div class="p"><h3>Room nights on the books for '+reportMonthLabel(stay)+', by stay date</h3>'+
     (monthRows.length?'<div class="daygrid-scroll"><table class="dm'+(S.ex?' open':'')+'">'+head+'<tbody>'+body+'</tbody></table></div>'+
     '<p class="note">Each property shows its latest uploaded Pace snapshot for '+reportMonthLabel(stay)+'. The Total column sums the month; each dated column shows room nights for that stay date. Added Since Previous Upload compares each property latest snapshot with its immediately preceding snapshot for the same stay month. Missing property or stay-date records are not treated as zero.</p>':
