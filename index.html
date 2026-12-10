@@ -892,7 +892,12 @@ const php = n => n==null||isNaN(n) ? '–' : '₱'+fmt(n);
 const pct = n => n==null||isNaN(n) ? '–' : (n*100).toFixed(1)+'%';
 const pad = n => String(n).padStart(2,'0');
 const dim = (y,m) => new Date(y,m,0).getDate();
-const today = () => new Date(Date.now()+8*36e5).toISOString().slice(0,10);
+const today = () => {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit'
+  }).formatToParts(new Date()).map(part => [part.type, part.value]));
+  return parts.year+'-'+parts.month+'-'+parts.day;
+};
 const S = {role:'viewer',user:null,props:[],pm:{},adr:[],res:[],cancellations:[],pace:[],view:'dash',reportType:'pace',reportMonth:today().slice(0,7),reportPage:1,reportPageSize:10,f:{},rg:{book:null,cin:null,cout:null},pk:{open:null},po:0,paceEntryMonth:today().slice(0,7),paceStayMonth:today().slice(0,7),paceOffset:0,resBookingMonth:today().slice(0,7),reportEntryMonth:today().slice(0,7),ex:false,logDate:today(),logPage:1,selectedProps:null,draftProps:null,propMenuOpen:false,dsrc:{},dd:null};
 let charts = [];
 
@@ -1195,14 +1200,17 @@ setInterval(()=>{
   if(now!==lastCalendarDate){
     lastCalendarDate=now;
     S.reportMonth=now.slice(0,7);
+    S.reportEntryMonth=now.slice(0,7);
+    S.reportPage=1;
     S.logDate=now;
+    S.logPage=1;
     S.po=0;
     S.paceEntryMonth=now.slice(0,7);
     S.paceStayMonth=now.slice(0,7);
-    S.resBookingMonth=now.slice(0,7);
-    S.reportEntryMonth=now.slice(0,7);
     S.paceAnchorMonth=now.slice(0,7);
     S.paceOffset=0;
+    S.resBookingMonth=now.slice(0,7);
+    S.rg={book:null,cin:null,cout:null};
     S.f.year=+now.slice(0,4);
     S.f.month=+now.slice(5,7);
     refreshLiveData({quiet:true,forceRender:true});
