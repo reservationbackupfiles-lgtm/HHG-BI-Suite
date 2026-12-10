@@ -1874,31 +1874,26 @@ function pace(){
   const snapshots=[...new Set(monthRows.map(r=>r.snapshot_date))].sort();
   const fmt=n=>Number(n||0).toLocaleString('en-PH');
   const pct=n=>Number.isFinite(n)?(n*100).toFixed(1)+'%':'–';
-  const sign=n=>n>0?'+':n<0?'−':'';
   const dateLabel=d=>new Date(d+'T00:00:00').toLocaleDateString('en-PH',{month:'short',day:'numeric'});
   const byProp=new Map();
   props.forEach(p=>{
     const rows=monthRows.filter(r=>r.property===p.code).sort((a,b)=>a.snapshot_date.localeCompare(b.snapshot_date));
     const byDate=new Map(rows.map(r=>[r.snapshot_date,r]));
-    const currentRow=rows.at(-1)||null,previousRow=rows.length>1?rows.at(-2):null;
-    const changes=new Map();
-    rows.forEach((r,i)=>changes.set(r.snapshot_date,i===0?null:r.rooms_sold-rows[i-1].rooms_sold));
+    const currentRow=rows.at(-1)||null;
     const available=(+p.total_rooms||0)*days;
-    byProp.set(p.code,{rows,byDate,current:currentRow,previous:previousRow,changes,available});
+    byProp.set(p.code,{rows,byDate,current:currentRow,available});
   });
   const latestUpload=snapshots.at(-1)||null;
   const missing=props.filter(p=>!byProp.get(p.code).current).length;
   const latestTotal=props.reduce((n,p)=>n+(byProp.get(p.code).current?.rooms_sold||0),0);
   const capacity=props.reduce((n,p)=>n+byProp.get(p.code).available,0);
-  let added=0,priorTotal=0,hasPrevious=false;
-  props.forEach(p=>{const x=byProp.get(p.code);if(x.current&&x.previous){hasPrevious=true;added+=x.current.rooms_sold-x.previous.rooms_sold;priorTotal+=x.previous.rooms_sold;}});
   const head='<thead><tr><th class="f">Hotel</th><th>Available accommodations</th><th>Latest booked</th><th>Remaining</th>'+snapshots.map(d=>'<th>'+dateLabel(d)+'<br>Accommodations booked</th>').join('')+'</tr></thead>';
   let body=props.map(p=>{
     const x=byProp.get(p.code),latest=x.current?.rooms_sold,remaining=x.available-(latest||0);
     const cells=snapshots.map(d=>{
       const r=x.byDate.get(d);
       if(!r)return '<td class="no"><small>no upload</small></td>';
-      return '<td><b>'+fmt(r.rooms_sold)+'</b><small>'+pct(x.available?r.rooms_sold/x.available:NaN)+'</small></td>';
+      return '<td><b>'+fmt(r.rooms_sold)+'</b></td>';
     }).join('');
     return '<tr><td class="f"><b>'+p.name+'</b><small>'+fmt(p.total_rooms)+' rooms</small></td><td><b>'+fmt(x.available)+'</b><small>'+fmt(p.total_rooms)+' rooms × '+days+' days</small></td><td>'+(latest==null?'<span class="mu">–</span>':'<b>'+fmt(latest)+'</b><small>'+pct(x.available?latest/x.available:NaN)+'</small>')+'</td><td>'+(latest==null?'<span class="mu">–</span>':fmt(remaining))+'</td>'+cells+'</tr>';
   }).join('');
@@ -1913,35 +1908,16 @@ function pace(){
     const total=values.reduce((n,r)=>n+r.rooms_sold,0),avail=props.reduce((n,p)=>n+(byProp.get(p.code).byDate.has(d)?byProp.get(p.code).available:0),0);
     return '<td><b>'+fmt(total)+'</b><small>'+pct(avail?total/avail:NaN)+'</small></td>';
   }).join('')+'</tr>';
-  const detailRows=props.map(p=>{
-    const x=byProp.get(p.code);
-    const cells=snapshots.map(d=>{
-      const v=x.changes.get(d);
-      if(v===undefined)return '<td><small class="mu">no upload</small></td>';
-      if(v===null)return '<td><small class="mu">baseline</small></td>';
-      const cls=v>0?'up':v<0?'dn':'mu';
-      return '<td><b class="'+cls+'">'+sign(v)+fmt(Math.abs(v))+'</b></td>';
-    }).join('');
-    return '<tr><td class="f"><b>'+p.name+'</b></td>'+cells+'</tr>';
-  }).join('');
-  const pickupTotals=snapshots.map((d,i)=>{
-    if(i===0)return '<td><small class="mu">baseline</small></td>';
-    const vals=props.map(p=>byProp.get(p.code).changes.get(d)).filter(v=>v!==undefined&&v!==null);
-    if(!vals.length)return '<td><small class="mu">–</small></td>';
-    const v=vals.reduce((a,b)=>a+b,0),cls=v>0?'up':v<0?'dn':'mu';
-    return '<td><b class="'+cls+'">'+sign(v)+fmt(Math.abs(v))+'</b><small>'+vals.length+'/'+props.length+' properties</small></td>';
-  }).join('');
-  const pickupTable='<div class="p pace-pickup-card"><h3>Daily Accommodations Pickup · '+reportMonthLabel(stay)+'</h3><p class="note">Net room nights added or deducted on each ADR upload, compared with the previous upload for the same stay month. Positive = increase; negative = decrease. First upload is the baseline.</p><div class="daygrid-scroll"><table class="dm"><thead><tr><th class="f">Hotel</th>'+snapshots.map(d=>'<th>'+dateLabel(d)+'<br>Net pickup</th>').join('')+'</tr></thead><tbody>'+detailRows+'<tr class="tr"><td class="f"><b>All hotels</b></td>'+pickupTotals+'</tr></tbody></table></div></div>';
   const latestText=latestUpload||'No ADR snapshot';
   $('#view').innerHTML=controls+
     '<div class="cards">'+
     '<div class="c"><small>Accommodations booked</small><b>'+(monthRows.length?fmt(latestTotal):'–')+'</b><i>Latest upload: '+latestText+'</i></div>'+
-    '<div class="c"><small>Occupancy on books</small><b>'+(monthRows.length?pct(capacity?latestTotal/capacity:NaN):'–')+'</b><i>of '+fmt(capacity)+' available room nights</i></div>'+
-    '<div class="c"><small>Added since previous upload</small><b class="'+(added>=0?'up':'dn')+'">'+(hasPrevious?sign(added)+fmt(Math.abs(added)):'–')+'</b><i>'+(hasPrevious?fmt(priorTotal)+' before · comparable properties':'Need at least two snapshots')+'</i></div>'+
+    '<div class="c"><small>Available room nights</small><b>'+fmt(capacity)+'</b><i>room inventory × days in stay month</i></div>'+
+    '<div class="c"><small>Remaining room nights</small><b>'+fmt(capacity-latestTotal)+'</b><i>Available less accommodations booked</i></div>'+
     '<div class="c"><small>Missing uploads</small><b class="'+(missing?'dn':'')+'">'+missing+'</b><i>'+(missing?'No ADR snapshot: '+props.filter(p=>!byProp.get(p.code).current).map(p=>p.code).join(', '):'All selected properties have a snapshot')+'</i></div></div>'+
-    pickupTable+'<div class="p"><h3>Accommodations Booked snapshots · '+reportMonthLabel(stay)+'</h3>'+
+    '<div class="p"><h3>Accommodations Booked snapshots · '+reportMonthLabel(stay)+'</h3>'+
     (monthRows.length?'<div class="daygrid-scroll"><table class="dm">'+head+'<tbody>'+body+'</tbody></table></div>'+
-    '<p class="note">Each column is the ADR upload date. Each cell shows the total Accommodations Booked (room nights) for the selected stay month as captured in that upload, plus its percentage of monthly available room nights. Daily pickup is the difference from the previous available ADR snapshot. Missing uploads are not treated as zero.</p>':
+    '<p class="note">Each column is the ADR upload date. Each cell shows the total Accommodations Booked (room nights) for the selected stay month as captured in that upload. These are snapshot totals, not daily additions. Missing uploads are not treated as zero.</p>':
     '<p class="note">No ADR History snapshots are available for '+reportMonthLabel(stay)+'. Upload the ADR report daily for each property to build the pace history.</p>')+'</div>';
   document.querySelectorAll('[data-pace-offset]').forEach(b=>b.onclick=()=>{S.paceOffset=+b.dataset.paceOffset;pace();});
 }
