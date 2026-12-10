@@ -100,7 +100,7 @@ pre{background:var(--ink);color:#cfe0e4;padding:12px;border-radius:6px;min-heigh
 .upload-card,.summary-card,.log-card,.users-card{background:#fff;border:1px solid var(--line);border-radius:9px;padding:16px;margin-bottom:16px;min-width:0}
 .upload-card h3,.summary-card h3,.log-card h3,.users-card h3{margin:0 0 12px;font-size:15px}
 .upload-field{display:flex;align-items:center;justify-content:space-between;gap:12px;border:1px dashed #b8cbd1;border-radius:7px;padding:12px;margin:8px 0 12px;color:var(--mut);background:#fff;cursor:pointer}
-.user-create{padding:12px;border:1px solid var(--line);border-radius:8px;margin-bottom:16px;background:#f8fbfc}.user-create h4{margin:0 0 10px}.user-create-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:end}.user-create-fields>div{min-width:0}.user-create-fields input,.user-create-fields select,.user-role{width:100%;padding:9px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink)}.user-create-fields label{display:block;margin-bottom:5px;font-size:12px;color:var(--mut)}.user-table-wrap{max-width:100%;overflow-x:auto}.user-table-wrap table{min-width:560px}.user-role{min-width:100px}.user-save{padding:7px 10px;white-space:nowrap}/* Small auto-dismissing confirmation toast */
+.user-create{padding:12px;border:1px solid var(--line);border-radius:8px;margin-bottom:16px;background:#f8fbfc}.user-create h4{margin:0 0 10px}.user-create-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:end}.user-create-fields>div{min-width:0}.user-create-fields input,.user-create-fields select,.user-role{width:100%;padding:9px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink)}.user-create-fields label{display:block;margin-bottom:5px;font-size:12px;color:var(--mut)}.user-table-wrap{max-width:100%;overflow-x:auto}.user-table-wrap table{min-width:560px}.user-role{min-width:100px}.user-save{padding:7px 10px;white-space:nowrap}.user-actions{display:flex;justify-content:flex-end;gap:7px;flex-wrap:wrap}.user-access{padding:7px 10px;white-space:nowrap;margin-top:0}.user-deactivate{background:#fff;color:var(--dn);border:1px solid #E6B8B3}.user-deactivate:hover{background:#FDF1F0;color:#922D24}.user-activate{background:#EAF5F0;color:#126B4C;border:1px solid #B8D9C9}.user-activate:hover{background:#D9EEE4;color:#0B573D}/* Small auto-dismissing confirmation toast */
 #toastHost{position:fixed;top:18px;right:18px;z-index:99999;display:flex;flex-direction:column;gap:8px;max-width:min(380px,calc(100vw - 28px));pointer-events:none}
 .toast{display:flex;align-items:flex-start;gap:10px;padding:12px 15px;border-radius:9px;background:#fff;color:var(--ink);border:1px solid var(--line);border-left:4px solid var(--up);box-shadow:0 8px 26px rgba(16,36,43,.18);font-size:13px;line-height:1.4;animation:toastIn .18s ease-out;transition:opacity .22s,transform .22s}
 .toast.error{border-left-color:var(--dn)}.toast .toast-mark{font-weight:800;color:var(--up)}.toast.error .toast-mark{color:var(--dn)}.toast.hide{opacity:0;transform:translateX(12px)}
@@ -1104,12 +1104,19 @@ async function start(user){
   // Load profile and role
   const {data:p, error:profileError} = await sb
     .from('profiles')
-    .select('role')
+    .select('role,active')
     .eq('id', user.id)
     .maybeSingle();
 
   if (profileError) {
     $('#lerr').textContent = profileError.message;
+    return;
+  }
+
+  if (p?.active === false) {
+    await sb.auth.signOut();
+    $('#lerr').textContent = 'Your HHG BI account has been deactivated. Please contact the system administrator.';
+    toast('Account deactivated. Access denied.','error',5000);
     return;
   }
 
@@ -2708,16 +2715,27 @@ if(!r.rows.length)throw new Error('No reservations found in the file.');
 async function users(){
   $('#ttl').textContent='Users';
   if(S.role!=='admin')return empty('Admins only.');
-  const {data,error}=await sb.from('profiles').select('id,email,role').order('email');
+  const {data,error}=await sb.from('profiles').select('id,email,role,active').order('email');
   if(error)return empty(error.message);
-  const rows=(data||[]).map(u=>[u.email||'—',`<select class="user-role" data-user-id="${u.id}" ${u.id===S.user.id?'disabled':''}><option value="admin" ${(u.role||'viewer')==='admin'?'selected':''}>Admin</option><option value="viewer" ${(u.role||'viewer')==='viewer'?'selected':''}>Viewer</option></select>`,u.id===S.user.id?'Current user':`<button type="button" class="btn user-save" data-user-id="${u.id}">Save role</button>`]);
-  $('#view').innerHTML=`<div class="p users-card"><h3>Users and access</h3><div class="user-create"><h4>Add account</h4><div class="user-create-fields"><div><label for="newUserEmail">Email</label><input id="newUserEmail" type="email" placeholder="name@company.com"></div><div><label for="newUserPassword">Temporary password</label><input id="newUserPassword" type="password" minlength="8" placeholder="At least 8 characters"></div><div><label for="newUserRole">Role</label><select id="newUserRole"><option value="viewer">Viewer</option><option value="admin">Admin</option></select></div><button type="button" class="btn" id="createUser">Create account</button></div><p class="note">Creates the account in Supabase Auth and assigns the selected role.</p><p id="userActionMsg" class="note"></p></div><div class="user-table-wrap">${rows.length?tbl(['Email','Role','Action'],rows):'<p class="mu">No profiles found.</p>'}</div></div>`;
+  const rows=(data||[]).map(u=>{
+    const active=u.active!==false, self=u.id===S.user.id;
+    return [u.email||'—',`<select class="user-role" data-user-id="${u.id}" ${self?'disabled':''}><option value="admin" ${(u.role||'viewer')==='admin'?'selected':''}>Admin</option><option value="viewer" ${(u.role||'viewer')==='viewer'?'selected':''}>Viewer</option></select>`,`<span class="${active?'status-ok':'status-error'}">${active?'Active':'Deactivated'}</span>`,self?'Current user':`<div class="user-actions"><button type="button" class="btn user-save" data-user-id="${u.id}">Save role</button><button type="button" class="btn user-access ${active?'user-deactivate':'user-activate'}" data-user-id="${u.id}" data-active="${active}" data-email="${encodeURIComponent(u.email||'this user')}">${active?'Deactivate':'Reactivate'}</button></div>`];
+  });
+  $('#view').innerHTML=`<div class="p users-card"><h3>Users and access</h3><div class="user-create"><h4>Add account</h4><div class="user-create-fields"><div><label for="newUserEmail">Email</label><input id="newUserEmail" type="email" placeholder="name@company.com"></div><div><label for="newUserPassword">Temporary password</label><input id="newUserPassword" type="password" minlength="8" placeholder="At least 8 characters"></div><div><label for="newUserRole">Role</label><select id="newUserRole"><option value="viewer">Viewer</option><option value="admin">Admin</option></select></div><button type="button" class="btn" id="createUser">Create account</button></div><p class="note">Creates the account in Supabase Auth and assigns the selected role.</p><p id="userActionMsg" class="note"></p></div><div class="user-table-wrap">${rows.length?tbl(['Email','Role','Status','Action'],rows):'<p class="mu">No profiles found.</p>'}</div><p class="note">Deactivation preserves the account and its records but blocks future sign-ins. Reactivation restores access.</p></div>`;
   $('#view').querySelectorAll('.user-save').forEach(btn=>btn.onclick=async()=>{
     const id=btn.dataset.userId,role=$('#view').querySelector(`.user-role[data-user-id="${id}"]`)?.value;
     btn.disabled=true;btn.textContent='Saving…';
     const {error}=await sb.functions.invoke('admin-create-user',{body:{action:'update-role',user_id:id,role}});
     if(error){toast('Could not update role: '+error.message,'error');btn.disabled=false;btn.textContent='Save role';return;}
-    btn.textContent='Saved'; toast('Role updated successfully.');
+    toast('Role updated successfully.');await users();
+  });
+  $('#view').querySelectorAll('.user-access').forEach(btn=>btn.onclick=async()=>{
+    const id=btn.dataset.userId,active=btn.dataset.active==='true',email=decodeURIComponent(btn.dataset.email||'this user');
+    if(!confirm(`${active?'Deactivate':'Reactivate'} ${email}? ${active?'They will no longer be able to sign in. Their account and records will be retained.':'Their access will be restored.'}`))return;
+    btn.disabled=true;btn.textContent=active?'Deactivating…':'Reactivating…';
+    const {data,error}=await sb.functions.invoke('admin-user-access',{body:{user_id:id,active:!active}});
+    if(error||!data?.ok){toast(error?.message||data?.error||'Could not update user access.','error',5000);btn.disabled=false;btn.textContent=active?'Deactivate':'Reactivate';return;}
+    toast(active?'User deactivated. Account and records retained.':'User reactivated.');await users();
   });
   $('#createUser').onclick=async()=>{
     const email=$('#newUserEmail').value.trim().toLowerCase(),password=$('#newUserPassword').value,role=$('#newUserRole').value,msg=$('#userActionMsg');
