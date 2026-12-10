@@ -761,6 +761,16 @@ th{font-size:10.5px}
 .pace-pickup-card table td b.up{color:#16804A}
 .pace-pickup-card table td b.dn{color:#C13E36}
 .pace-pickup-card table td small{display:block;font-size:9px;color:var(--mut);margin-top:2px}
+
+.pace-property-pickup{padding:5px 0}
+.pace-property-pickup summary{cursor:pointer;font-size:11px;font-weight:700;color:var(--ink);padding:5px 2px;list-style:none}
+.pace-property-pickup summary::-webkit-details-marker{display:none}
+.pace-property-pickup summary:before{content:"▸";display:inline-block;margin-right:6px}
+.pace-property-pickup[open] summary:before{content:"▾"}
+.pace-property-pickup .daygrid-scroll{margin-top:7px;max-height:320px;overflow:auto}
+.pace-property-pickup table{font-size:10.5px}
+.pace-property-pickup td b.up{color:#16804A}
+.pace-property-pickup td b.dn{color:#C13E36}
 </style>
 </head>
 <body>
@@ -1921,7 +1931,19 @@ function pace(){
     const cls=v>0?'up':v<0?'dn':'mu';
     return '<td><b class="'+cls+'">'+sign(v)+fmt(Math.abs(v))+'</b><small>'+sign(v)+pct(priorTotal?Math.abs(v)/priorTotal:NaN)+'</small></td>';
   }).join('');
-  body+='<tr class="pickup-row"><td class="f"><b>▸ Added since last upload</b><small>Net room-night change</small></td>'+pickupCells+'</tr>';
+  body+='<tr class="pickup-row"><td class="f"><b>Added since last upload</b><small>HHG net room-night change</small></td>'+pickupCells+'</tr>';
+  const propertyPickupRows=props.map(p=>{
+    const x=byProp.get(p.code);
+    const cells=snapshots.map((d,i)=>{
+      const v=x.changes.get(d);
+      if(i===0||v===undefined||v===null)return '<td><small class="mu">–</small></td>';
+      const cls=v>0?'up':v<0?'dn':'mu';
+      return '<td><b class="'+cls+'">'+sign(v)+fmt(Math.abs(v))+'</b></td>';
+    }).join('');
+    return '<tr><td class="f"><b>'+p.name+'</b></td>'+cells+'</tr>';
+  }).join('');
+  const propertyPickup='<tr class="pickup-detail-row"><td colspan="'+(snapshots.length+1)+'"><details class="pace-property-pickup"><summary>▸ View daily additions by property</summary><div class="daygrid-scroll"><table class="dm"><thead><tr><th class="f">Hotel</th>'+snapshots.map(d=>'<th>'+dateLabel(d)+'</th>').join('')+'</tr></thead><tbody>'+propertyPickupRows+'</tbody></table></div></details></td></tr>';
+  body+=propertyPickup;
   const latestText=latestUpload||'No ADR snapshot';
   $('#view').innerHTML=controls+
     '<div class="cards">'+
