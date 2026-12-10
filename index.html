@@ -1874,50 +1874,59 @@ function pace(){
   const snapshots=[...new Set(monthRows.map(r=>r.snapshot_date))].sort();
   const fmt=n=>Number(n||0).toLocaleString('en-PH');
   const pct=n=>Number.isFinite(n)?(n*100).toFixed(1)+'%':'–';
+  const sign=n=>n>0?'+':n<0?'−':'';
   const dateLabel=d=>new Date(d+'T00:00:00').toLocaleDateString('en-PH',{month:'short',day:'numeric'});
   const byProp=new Map();
   props.forEach(p=>{
     const rows=monthRows.filter(r=>r.property===p.code).sort((a,b)=>a.snapshot_date.localeCompare(b.snapshot_date));
     const byDate=new Map(rows.map(r=>[r.snapshot_date,r]));
     const currentRow=rows.at(-1)||null;
+    const changes=new Map();
+    rows.forEach((r,i)=>changes.set(r.snapshot_date,i===0?null:r.rooms_sold-rows[i-1].rooms_sold));
     const available=(+p.total_rooms||0)*days;
-    byProp.set(p.code,{rows,byDate,current:currentRow,available});
+    byProp.set(p.code,{rows,byDate,current:currentRow,changes,available});
   });
   const latestUpload=snapshots.at(-1)||null;
   const missing=props.filter(p=>!byProp.get(p.code).current).length;
   const latestTotal=props.reduce((n,p)=>n+(byProp.get(p.code).current?.rooms_sold||0),0);
   const capacity=props.reduce((n,p)=>n+byProp.get(p.code).available,0);
-  const head='<thead><tr><th class="f">Hotel</th><th>Available accommodations</th><th>Latest booked</th><th>Remaining</th>'+snapshots.map(d=>'<th>'+dateLabel(d)+'<br>Accommodations booked</th>').join('')+'</tr></thead>';
+  const comparable=props.filter(p=>byProp.get(p.code).current&&byProp.get(p.code).rows.length>1);
+  const added=comparable.reduce((n,p)=>{const x=byProp.get(p.code);return n+x.current.rooms_sold-x.rows.at(-2).rooms_sold;},0);
+  const prior=comparable.reduce((n,p)=>n+byProp.get(p.code).rows.at(-2).rooms_sold,0);
+  const head='<thead><tr><th class="f">Hotel</th>'+snapshots.map(d=>'<th>'+dateLabel(d)+'<br>'+new Date(d+'T00:00:00').toLocaleDateString('en-PH',{weekday:'short'}).toUpperCase()+'</th>').join('')+'</tr></thead>';
   let body=props.map(p=>{
-    const x=byProp.get(p.code),latest=x.current?.rooms_sold,remaining=x.available-(latest||0);
+    const x=byProp.get(p.code);
     const cells=snapshots.map(d=>{
       const r=x.byDate.get(d);
-      if(!r)return '<td class="no"><small>no upload</small></td>';
-      return '<td><b>'+fmt(r.rooms_sold)+'</b></td>';
+      if(!r)return '<td class="no"><small class="mu">no upload</small></td>';
+      return '<td><b>'+fmt(r.rooms_sold)+'</b><small>'+pct(x.available?r.rooms_sold/x.available:NaN)+'</small></td>';
     }).join('');
-    return '<tr><td class="f"><b>'+p.name+'</b><small>'+fmt(p.total_rooms)+' rooms</small></td><td><b>'+fmt(x.available)+'</b><small>'+fmt(p.total_rooms)+' rooms × '+days+' days</small></td><td>'+(latest==null?'<span class="mu">–</span>':'<b>'+fmt(latest)+'</b><small>'+pct(x.available?latest/x.available:NaN)+'</small>')+'</td><td>'+(latest==null?'<span class="mu">–</span>':fmt(remaining))+'</td>'+cells+'</tr>';
+    return '<tr><td class="f"><b>'+p.name+'</b><small>'+fmt(p.total_rooms)+' rooms · '+fmt(x.available)+' room nights</small></td>'+cells+'</tr>';
   }).join('');
-  const deltaCells=snapshots.map((d,i)=>{
+  const totals=snapshots.map(d=>{
+    const available=props.reduce((n,p)=>n+(byProp.get(p.code).byDate.has(d)?byProp.get(p.code).available:0),0);
+    const total=props.reduce((n,p)=>n+(byProp.get(p.code).byDate.get(d)?.rooms_sold||0),0);
+    return '<td><b>'+fmt(total)+'</b><small>'+pct(available?total/available:NaN)+'</small></td>';
+  }).join('');
+  body+='<tr class="tr"><td class="f"><b>All hotels</b><small>'+fmt(capacity)+' room nights</small></td>'+totals+'</tr>';
+  const pickupCells=snapshots.map((d,i)=>{
     const values=props.map(p=>byProp.get(p.code).changes.get(d)).filter(v=>v!==undefined&&v!==null);
-    if(i===0||!values.length)return '<td><small class="mu">'+(values.length?'baseline':'–')+'</small></td>';
-    const v=values.reduce((a,b)=>a+b,0),cls=v>0?'up':v<0?'dn':'mu';
-    return '<td><b class="'+cls+'">'+sign(v)+fmt(Math.abs(v))+'</b></td>';
+    if(i===0||!values.length)return '<td><b class="mu">–</b></td>';
+    const v=values.reduce((x,y)=>x+y,0),priorTotal=props.reduce((n,p)=>{const x=byProp.get(p.code),idx=x.rows.findIndex(r=>r.snapshot_date===d);return n+(idx>0?x.rows[idx-1].rooms_sold:0);},0);
+    const cls=v>0?'up':v<0?'dn':'mu';
+    return '<td><b class="'+cls+'">'+sign(v)+fmt(Math.abs(v))+'</b><small>'+sign(v)+pct(priorTotal?Math.abs(v)/priorTotal:NaN)+'</small></td>';
   }).join('');
-  body+='<tr class="tr"><td class="f"><b>All hotels</b></td><td><b>'+fmt(capacity)+'</b><small>available room nights</small></td><td><b>'+fmt(latestTotal)+'</b><small>'+pct(capacity?latestTotal/capacity:NaN)+' booked</small></td><td><b>'+fmt(capacity-latestTotal)+'</b></td>'+snapshots.map(d=>{
-    const values=props.map(p=>byProp.get(p.code).byDate.get(d)).filter(Boolean);
-    const total=values.reduce((n,r)=>n+r.rooms_sold,0),avail=props.reduce((n,p)=>n+(byProp.get(p.code).byDate.has(d)?byProp.get(p.code).available:0),0);
-    return '<td><b>'+fmt(total)+'</b><small>'+pct(avail?total/avail:NaN)+'</small></td>';
-  }).join('')+'</tr>';
+  body+='<tr class="pickup-row"><td class="f"><b>▸ Added since last upload</b><small>Net room-night change</small></td>'+pickupCells+'</tr>';
   const latestText=latestUpload||'No ADR snapshot';
   $('#view').innerHTML=controls+
     '<div class="cards">'+
-    '<div class="c"><small>Accommodations booked</small><b>'+(monthRows.length?fmt(latestTotal):'–')+'</b><i>Latest upload: '+latestText+'</i></div>'+
-    '<div class="c"><small>Available room nights</small><b>'+fmt(capacity)+'</b><i>room inventory × days in stay month</i></div>'+
-    '<div class="c"><small>Remaining room nights</small><b>'+fmt(capacity-latestTotal)+'</b><i>Available less accommodations booked</i></div>'+
-    '<div class="c"><small>Missing uploads</small><b class="'+(missing?'dn':'')+'">'+missing+'</b><i>'+(missing?'No ADR snapshot: '+props.filter(p=>!byProp.get(p.code).current).map(p=>p.code).join(', '):'All selected properties have a snapshot')+'</i></div></div>'+
-    '<div class="p"><h3>Accommodations Booked snapshots · '+reportMonthLabel(stay)+'</h3>'+
+    '<div class="c"><small>Room nights on the books</small><b>'+(monthRows.length?fmt(latestTotal):'–')+'</b><i>latest upload: '+latestText+'</i></div>'+
+    '<div class="c"><small>Occupancy for the month</small><b>'+(monthRows.length?pct(capacity?latestTotal/capacity:NaN):'–')+'</b><i>of '+fmt(capacity)+' room nights</i></div>'+
+    '<div class="c"><small>Added since the previous upload</small><b class="'+(added>=0?'up':'dn')+'">'+(comparable.length?sign(added)+fmt(Math.abs(added)):'–')+'</b><i>'+(comparable.length?fmt(prior)+' before (comparable properties)':'Need at least two snapshots')+'</i></div>'+
+    '<div class="c"><small>Missing uploads</small><b class="'+(missing?'dn':'')+'">'+missing+'</b><i>'+(missing?'No file for '+props.filter(p=>!byProp.get(p.code).current).map(p=>p.code).join(', '):'All selected properties have a snapshot')+'</i></div></div>'+
+    '<div class="p"><h3>Room nights on the books for '+reportMonthLabel(stay)+', by upload day</h3>'+
     (monthRows.length?'<div class="daygrid-scroll"><table class="dm">'+head+'<tbody>'+body+'</tbody></table></div>'+
-    '<p class="note">Each column is the ADR upload date. Each cell shows the total Accommodations Booked (room nights) for the selected stay month as captured in that upload. These are snapshot totals, not daily additions. Missing uploads are not treated as zero.</p>':
+    '<p class="note">Pace is based on the Accommodations Booked values in each uploaded ADR report. Each column is an upload date; values show total booked room nights and percentage of monthly room-night capacity. The bottom row shows the net increase or decrease since the previous upload. Green = increase; red = decrease. Missing uploads are not treated as zero.</p>':
     '<p class="note">No ADR History snapshots are available for '+reportMonthLabel(stay)+'. Upload the ADR report daily for each property to build the pace history.</p>')+'</div>';
   document.querySelectorAll('[data-pace-offset]').forEach(b=>b.onclick=()=>{S.paceOffset=+b.dataset.paceOffset;pace();});
 }
