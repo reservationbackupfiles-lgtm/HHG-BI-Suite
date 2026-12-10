@@ -1101,15 +1101,29 @@ async function start(user){
     return;
   }
 
-  // Load profile and role
-  const {data:p, error:profileError} = await sb
+  // Load profile and role. If PostgREST has not refreshed its schema cache
+  // after the active-column migration, retry the legacy-safe role-only query.
+  let {data:p, error:profileError} = await sb
     .from('profiles')
-    .select('role,active')
+    .select('role,active,view_from,view_to')
     .eq('id', user.id)
     .maybeSingle();
 
+  const activeColumnUnavailable = profileError && (
+    ['42703','PGRST204','PGRST200'].includes(profileError.code) ||
+    /column .*active.* does not exist|could not find .*active.* column|schema cache/i.test(profileError.message || '')
+  );
+
+  if (activeColumnUnavailable) {
+    console.warn('[HHG BI] Profile active-column lookup failed; retrying role-only lookup. Refresh the Supabase API schema cache to restore account-status checks.', profileError);
+    const fallback = await sb.from('profiles').select('role').eq('id', user.id).maybeSingle();
+    p = fallback.data ? {...fallback.data, active:true, view_from:null, view_to:null} : null;
+    profileError = fallback.error;
+  }
+
   if (profileError) {
-    $('#lerr').textContent = profileError.message;
+    console.error('[HHG BI] Profile lookup failed:', profileError);
+    $('#lerr').textContent = 'Your account was authenticated, but HHG BI could not load your access profile. Please contact the system administrator. (' + (profileError.code || 'profile_error') + ')';
     return;
   }
 
