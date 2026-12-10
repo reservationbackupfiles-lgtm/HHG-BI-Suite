@@ -1887,9 +1887,10 @@ function pace(){
   const fmt=n=>Number(n||0).toLocaleString('en-PH');
   const dateLabel=d=>new Date(d+'T00:00:00').toLocaleDateString('en-PH',{month:'short',day:'numeric'});
   const totalDelta=snap=>props.reduce((n,p)=>n+(byProp.get(p.code).changes.get(snap)||0),0);
-  const head='<thead><tr><th class="f">Hotel</th><th>Latest accommodations booked</th>'+snapshots.map(d=>'<th>'+dateLabel(d)+'<br>Net pickup</th>').join('')+'</tr></thead>';
+  const head='<thead><tr><th class="f">Hotel</th><th>Available accommodations</th><th>Latest accommodations booked</th><th>Remaining</th>'+snapshots.map(d=>'<th>'+dateLabel(d)+'<br>Net pickup</th>').join('')+'</tr></thead>';
   let body=props.map(p=>{
     const x=byProp.get(p.code),latest=x.current?.rooms_sold;
+    const available=(+p.total_rooms||0)*dim(sy,sm),remaining=available-(latest||0);
     const cells=snapshots.map(d=>{
       const v=x.changes.get(d);
       if(v===undefined)return '<td class="no"><small>no upload</small></td>';
@@ -1897,9 +1898,9 @@ function pace(){
       const cls=v>0?'up':v<0?'dn':'mu';
       return '<td><b class="'+cls+'">'+sign(v)+fmt(Math.abs(v))+'</b></td>';
     }).join('');
-    return '<tr><td class="f"><b>'+p.name+'</b><small>'+p.total_rooms+' rooms</small></td><td>'+(latest==null?'<span class="mu">–</span>':'<b>'+fmt(latest)+'</b><small>'+pct(capacity?latest/((+p.total_rooms||0)*dim(sy,sm)):NaN)+' of monthly capacity</small>')+'</td>'+cells+'</tr>';
+    return '<tr><td class="f"><b>'+p.name+'</b><small>'+p.total_rooms+' rooms</small></td><td><b>'+fmt(available)+'</b><small>'+p.total_rooms+' rooms × '+dim(sy,sm)+' days</small></td><td>'+(latest==null?'<span class="mu">–</span>':'<b>'+fmt(latest)+'</b><small>'+pct(available?latest/available:NaN)+' of available</small>')+'</td><td>'+(latest==null?'<span class="mu">–</span>':fmt(remaining))+'</td>'+cells+'</tr>';
   }).join('');
-  body+='<tr class="tr"><td class="f"><b>All hotels</b></td><td><b>'+fmt(latestTotal)+'</b><small>'+pct(capacity?latestTotal/capacity:NaN)+' · '+fmt(capacity)+' capacity</small></td>'+snapshots.map(d=>{
+  body+='<tr class="tr"><td class="f"><b>All hotels</b></td><td><b>'+fmt(capacity)+'</b><small>total available accommodations</small></td><td><b>'+fmt(latestTotal)+'</b><small>'+pct(capacity?latestTotal/capacity:NaN)+' booked</small></td><td><b>'+fmt(capacity-latestTotal)+'</b></td>'+snapshots.map(d=>{
     const has=props.some(p=>byProp.get(p.code).changes.get(d)!==undefined);
     if(!has)return '<td><span class="mu">–</span></td>';
     const v=totalDelta(d),cls=v>0?'up':v<0?'dn':'mu';
