@@ -691,6 +691,63 @@ tr.tot td{border-top:2px solid var(--hhg-emerald)}
   #rmOverview.rm-kpis-primary>.rm-kpi-main b{font-size:clamp(16px,4.5vw,22px)}
 }
 
+
+/* HHG compact density pass — applies consistently across dashboard pages */
+main{padding:14px 18px 22px}
+#view{min-width:0}
+#ttl{margin:0 0 10px;font-size:20px}
+.p{padding:13px;margin-bottom:12px;border-radius:10px}
+.p h3{font-size:14px;margin:0 0 9px}
+.cards{gap:9px;margin-bottom:12px}
+.c{padding:12px 13px;min-height:0}
+.c small{font-size:11px}
+.c b{font-size:22px;line-height:1.2;margin:3px 0}
+.c i{font-size:10.5px}
+.bar{gap:8px;margin-bottom:10px}
+button,.btn,select,input{font-size:12px}
+.tab{padding:6px 10px}
+table{font-size:11.5px}
+th,td{padding:6px 8px}
+th{font-size:10.5px}
+.note{font-size:11px;line-height:1.35}
+.two{gap:10px;margin-bottom:10px}
+.ch{height:270px}
+@media(max-width:900px){main{padding:10px 12px 16px}.p{padding:10px}.c{padding:10px}.c b{font-size:19px}.ch{height:230px}}
+@media(min-width:1400px){main{padding:14px 20px 20px}}
+
+/* Compact daily availability calendar on Pace */
+.pace-cal-card{padding:11px 12px;margin-top:10px}
+.pace-cal-title{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.pace-cal-title h3{margin:0;font-size:14px}
+.pace-cal-title small{display:block;color:var(--mut);font-size:10px;margin-top:2px}
+.pace-cal-toolbar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:7px 8px;background:#F7F8F6;border:1px solid var(--line);border-radius:8px;margin-bottom:7px}
+.pace-cal-presets,.pace-cal-mode{display:flex;gap:2px;align-items:center}
+.pace-cal-toolbar .tab{padding:5px 8px;font-size:10.5px;border-radius:5px}
+.pace-cal-toolbar label{display:flex;align-items:center;gap:5px;font-size:10.5px;color:var(--mut)}
+.pace-cal-toolbar input{width:116px;padding:5px 6px;border:1px solid var(--line);border-radius:5px;background:#fff;font-size:10.5px;color:var(--ink)}
+.pace-cal-hint{font-size:10px;color:var(--mut)}
+.pace-cal-mode{margin-left:auto}
+.pace-cal-legend{display:flex;gap:12px;flex-wrap:wrap;color:var(--mut);font-size:10px;margin:5px 2px 7px}
+.pace-dot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;background:#E7EAE8;vertical-align:middle}
+.pace-dot.otb{background:#F5E5CE;border:1px solid #E8D1AE}
+.pace-cal-scroll{overflow:auto;max-width:100%;border:1px solid var(--line);border-radius:6px}
+.pace-cal-table{border-collapse:separate;border-spacing:0;width:max-content;min-width:100%;font-size:10.5px}
+.pace-cal-table th,.pace-cal-table td{padding:5px 7px;text-align:center;border-bottom:1px solid #E9ECE8;min-width:48px}
+.pace-cal-table th{position:sticky;top:0;background:#F8F9F7;z-index:2;font-weight:600}
+.pace-cal-table th small{display:block;font-size:9px;font-weight:400}
+.pace-cal-table .pace-cal-name{position:sticky;left:0;text-align:left;min-width:190px;width:190px;background:#fff;z-index:3}
+.pace-cal-table thead .pace-cal-name{background:#F8F9F7;z-index:4}
+.pace-cal-table .pace-cal-period{position:sticky;right:0;background:#F8F9F7;z-index:2;min-width:68px;font-weight:700}
+.pace-cal-table .pace-cal-name small{font-size:9px;color:var(--mut);font-weight:400}
+.pace-cal-table .pace-cal-property{padding-left:23px}
+.pace-cal-table .pace-cal-group td{background:#F6F3EA;font-weight:700}
+.pace-cal-table .pace-cal-group .pace-cal-name,.pace-cal-table .pace-cal-group .pace-cal-period{background:#F6F3EA}
+.pace-cal-table .pace-cal-total td{font-weight:800;border-top:2px solid #89958E;background:#F7F8F6}
+.pace-cal-table .pace-cal-total .pace-cal-name,.pace-cal-table .pace-cal-total .pace-cal-period{background:#F7F8F6}
+.pace-cal-table td.pace-cal-empty{color:#A0AAA4}
+.pace-cal-table td.pace-cal-past{background:#F0F2F0}
+.pace-cal-table td.pace-cal-otb{background:#FBF0E1}
+@media(max-width:760px){.pace-cal-toolbar{gap:5px}.pace-cal-toolbar label{flex:1}.pace-cal-toolbar input{width:100%;min-width:0}.pace-cal-mode{margin-left:0}.pace-cal-table .pace-cal-name{min-width:145px;width:145px}}
 </style>
 </head>
 <body>
@@ -1858,7 +1915,70 @@ function pace(){
     (monthRows.length?'<div class="daygrid-scroll"><table class="dm">'+head+'<tbody>'+body+'</tbody></table></div>'+
     '<p class="note">Each date is an ADR report upload date. The latest accommodations booked value is the monthly total for the selected stay month. Net pickup is the change from the previous available ADR snapshot for that property. The first available snapshot is shown as baseline; missing uploads are not treated as zero. Pace Report uploads remain separate in pace_snapshots.</p>':
     '<p class="note">No ADR History snapshots are available for '+reportMonthLabel(stay)+'. Upload the ADR report for each property to build the daily pickup history.</p>')+'</div>';
-  document.querySelectorAll('[data-pace-offset]').forEach(b=>b.onclick=()=>{S.paceOffset=+b.dataset.paceOffset;pace();});
+  document.querySelectorAll('[data-pace-offset]').forEach(b=>{S.paceOffset=+b.dataset.paceOffset;pace();});
+
+  // Separate daily calendar sourced only from Cloudbeds Pace Report snapshots.
+  const isoAdd=(iso,n)=>{const d=new Date(iso+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);};
+  const validIso=v=>/^\\d{4}-\\d{2}-\\d{2}$/.test(v||'');
+  const todayIso=today();
+  let from=S.paceCalFrom||todayIso,to=S.paceCalTo||isoAdd(todayIso,13);
+  if(!validIso(from))from=todayIso;
+  if(!validIso(to)||to<from)to=isoAdd(from,13);
+  if((Date.parse(to+'T00:00:00Z')-Date.parse(from+'T00:00:00Z'))/86400000>29)to=isoAdd(from,29);
+  S.paceCalFrom=from;S.paceCalTo=to;
+  const preset=(key,label)=>'<button type="button" class="tab '+(S.paceCalPreset===key?'on':'')+'" data-pace-cal="'+key+'">'+label+'</button>';
+  const calToolbar='<div class="pace-cal-toolbar"><div class="pace-cal-presets">'+preset('past','Past 2W')+preset('around','±2W')+preset('next','Next 2W')+preset('30','Next 30D')+'</div><label>From <input type="date" id="paceCalFrom" value="'+from+'"></label><label>To <input type="date" id="paceCalTo" value="'+to+'"></label><span class="pace-cal-hint">Max 30 days</span><div class="pace-cal-mode"><button type="button" class="tab '+(mode==='occ'?'on':'')+'" data-pace-mode="occ">OCC %</button><button type="button" class="tab '+(mode==='sold'?'on':'')+'" data-pace-mode="sold">Sold / Rooms</button></div></div>';
+  const rangeDays=[];for(let d=from;d<=to;d=isoAdd(d,1))rangeDays.push(d);
+  const latestByProperty=new Map();
+  props.forEach(p=>{
+    const rows=S.pace.filter(r=>r.property===p.code&&r.snapshot_date&&r.stay_day);
+    const snaps=[...new Set(rows.map(r=>r.snapshot_date))].sort();
+    const latest=snaps.at(-1)||null;
+    const map=new Map(rows.filter(r=>r.snapshot_date===latest).map(r=>[r.year_no+'-'+pad(r.month_no)+'-'+pad(r.stay_day),+r.ty_rooms_sold||0]));
+    latestByProperty.set(p.code,{snapshot:latest,days:map});
+  });
+  const groupDefs=[{name:'Town',codes:['HHO','HSR','HVV','JBH','HZG']},{name:'Lio',codes:['HPCL']},{name:'Nacpan',codes:['HNBG','HNBR','HNBV']}];
+  const dateHead=rangeDays.map(d=>'<th><span>'+d.slice(5,7)+'/'+d.slice(8,10)+'</span><small>'+new Date(d+'T00:00:00').toLocaleDateString('en-PH',{weekday:'short'})+'</small></th>').join('');
+  const calFmt=n=>Number(n||0).toLocaleString('en-PH');
+  const cellValue=(sold,rooms)=>mode==='sold'?calFmt(sold)+'/'+calFmt(rooms):(rooms?pct(sold/rooms):'–');
+  const rowCells=codes=>rangeDays.map(d=>{
+    let sold=0,rooms=0,found=false;
+    props.filter(p=>codes.includes(p.code)).forEach(p=>{const v=latestByProperty.get(p.code)?.days.get(d);if(v!==undefined){sold+=v;rooms+=+p.total_rooms||0;found=true;}});
+    return !found?'<td class="pace-cal-empty">–</td>':'<td class="'+(d<todayIso?'pace-cal-past':'pace-cal-otb')+'">'+cellValue(sold,rooms)+'</td>';
+  }).join('');
+  let calRows='';
+  groupDefs.forEach(g=>{
+    const members=props.filter(p=>g.codes.includes(p.code));if(!members.length)return;
+    const roomTotal=members.reduce((n,p)=>n+(+p.total_rooms||0),0);
+    const period=rangeDays.reduce((a,d)=>{members.forEach(p=>{const v=latestByProperty.get(p.code)?.days.get(d);if(v!==undefined){a.sold+=v;a.rooms+=+p.total_rooms||0;}});return a;},{sold:0,rooms:0});
+    calRows+='<tr class="pace-cal-group"><td class="pace-cal-name">▾ '+g.name+' <small>('+roomTotal+' rooms)</small></td>'+rowCells(g.codes)+'<td class="pace-cal-period">'+cellValue(period.sold,period.rooms)+'</td></tr>';
+    members.forEach(p=>{
+      const item=latestByProperty.get(p.code);
+      const pcells=rangeDays.map(d=>{const v=item?.days.get(d);return v===undefined?'<td class="pace-cal-empty">–</td>':'<td class="'+(d<todayIso?'pace-cal-past':'pace-cal-otb')+'">'+cellValue(v,+p.total_rooms||0)+'</td>';}).join('');
+      const pd=rangeDays.reduce((a,d)=>{const v=item?.days.get(d);if(v!==undefined){a.sold+=v;a.rooms+=+p.total_rooms||0;}return a;},{sold:0,rooms:0});
+      calRows+='<tr><td class="pace-cal-name pace-cal-property">'+p.name+' <small>('+p.total_rooms+')</small></td>'+pcells+'<td class="pace-cal-period">'+cellValue(pd.sold,pd.rooms)+'</td></tr>';
+    });
+  });
+  const totalCells=rangeDays.map(d=>{
+    let sold=0,rooms=0,found=false;props.forEach(p=>{const v=latestByProperty.get(p.code)?.days.get(d);if(v!==undefined){sold+=v;rooms+=+p.total_rooms||0;found=true;}});
+    return found?'<td class="'+(d<todayIso?'pace-cal-past':'pace-cal-otb')+'">'+cellValue(sold,rooms)+'</td>':'<td class="pace-cal-empty">–</td>';
+  }).join('');
+  const totalPeriod=rangeDays.reduce((a,d)=>{props.forEach(p=>{const v=latestByProperty.get(p.code)?.days.get(d);if(v!==undefined){a.sold+=v;a.rooms+=+p.total_rooms||0;}});return a;},{sold:0,rooms:0});
+  calRows+='<tr class="pace-cal-total"><td class="pace-cal-name">Total ('+props.reduce((n,p)=>n+(+p.total_rooms||0),0)+' rooms)</td>'+totalCells+'<td class="pace-cal-period">'+cellValue(totalPeriod.sold,totalPeriod.rooms)+'</td></tr>';
+  const calLatest=[...latestByProperty.values()].map(x=>x.snapshot).filter(Boolean).sort().at(-1)||'No Pace upload';
+  const calendarHtml='<section class="p pace-cal-card"><div class="pace-cal-title"><div><h3>Daily occupancy & room availability</h3><small>Source: Pace Report · Latest snapshot: '+calLatest+'</small></div></div>'+calToolbar+'<div class="pace-cal-legend"><span><i class="pace-dot past"></i>Past = actual stayed</span><span><i class="pace-dot otb"></i>Today onward = on the books (OTB)</span><span>Group / Total = rooms sold ÷ rooms available</span></div><div class="pace-cal-scroll"><table class="pace-cal-table"><thead><tr><th class="pace-cal-name">Hotel</th>'+dateHead+'<th class="pace-cal-period">Period</th></tr></thead><tbody>'+calRows+'</tbody></table></div></section>';
+  $('#view').innerHTML+ = calendarHtml;
+  document.querySelectorAll('[data-pace-cal]').forEach(b=>b.onclick=()=>{
+    const key=b.dataset.paceCal,base=today();
+    if(key==='past'){S.paceCalFrom=isoAdd(base,-13);S.paceCalTo=base;}
+    if(key==='around'){S.paceCalFrom=isoAdd(base,-7);S.paceCalTo=isoAdd(base,6);}
+    if(key==='next'){S.paceCalFrom=base;S.paceCalTo=isoAdd(base,13);}
+    if(key==='30'){S.paceCalFrom=base;S.paceCalTo=isoAdd(base,29);}
+    S.paceCalPreset=key;pace();
+  });
+  $('#paceCalFrom').onchange=e=>{S.paceCalFrom=e.target.value;S.paceCalPreset='custom';pace();};
+  $('#paceCalTo').onchange=e=>{S.paceCalTo=e.target.value;S.paceCalPreset='custom';pace();};
+  document.querySelectorAll('[data-pace-mode]').forEach(b=>b.onclick=()=>{S.paceCalMode=b.dataset.paceMode;pace();});
 }
 /* Day grid (bookings received / cancelled): rows = days, columns = hotels. Click a number for the bookings behind it. */
 const sm = (x,k) => x.reduce((s,r)=>s+(+r[k]||0),0);
