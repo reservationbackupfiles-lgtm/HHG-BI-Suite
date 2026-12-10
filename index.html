@@ -1873,8 +1873,8 @@ function pace(){
   const priorLabel=hasPrevious?fmt(priorTotal)+' before (comparable properties)':'No earlier comparable upload';
   $('#view').innerHTML=controls+
     '<div class="cards">'+
-    '<div class="c"><small>Room nights on the books</small><b>'+fmt(latestTotal)+'</b><i>latest upload: '+(latestUpload||'no record')+'</i></div>'+
-    '<div class="c"><small>Occupancy for the month</small><b>'+pct(capacity?latestTotal/capacity:NaN)+'</b><i>of '+fmt(capacity)+' room nights</i></div>'+
+    '<div class="c"><small>Room nights on the books</small><b>'+(monthRows.length?fmt(latestTotal):'–')+'</b><i>latest upload: '+(latestUpload||'no record')+'</i></div>'+
+    '<div class="c"><small>Occupancy for the month</small><b>'+(monthRows.length?pct(capacity?latestTotal/capacity:NaN):'–')+'</b><i>of '+fmt(capacity)+' room nights</i></div>'+
     '<div class="c"><small>Added since the previous upload</small><b class="'+(added>=0?'up':'dn')+'">'+addedLabel+'</b><i>'+priorLabel+'</i></div>'+
     '<div class="c"><small>Missing uploads</small><b class="'+(missing?'dn':'')+'">'+missing+'</b><i>properties with no upload for this stay month</i></div></div>'+
     '<div class="p"><h3>Room nights on the books for '+reportMonthLabel(stay)+', by stay date</h3>'+
