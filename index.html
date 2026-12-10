@@ -855,8 +855,8 @@ th{font-size:10.5px}
     <div class="login-form-card">
       <div class="login-form-heading">Welcome Back</div>
       <p class="login-form-intro">Sign in to your authorized HHG account.</p>
-      <label for="em">Email Address</label>
-      <input id="em" type="email" autocomplete="off" placeholder="Enter your email">
+      <label for="em">Company ID / Login ID</label>
+      <input id="em" type="text" autocomplete="username" placeholder="Enter your company ID">
       <label for="pw">Password</label>
       <input id="pw" type="password" autocomplete="new-password" placeholder="Enter your password">
       <div class="login-links"><a id="forgotLink">Forgot password?</a></div>
@@ -989,27 +989,34 @@ $('#em').value = '';
 $('#pw').value = '';
 $('#go').onclick = async () => {
   $('#lerr').textContent = '';
-  const email=$('#em').value.trim(), password=$('#pw').value;
-  if(!email||!password){$('#lerr').textContent='Enter your email and password.';return;}
+  const login_id=$('#em').value.trim(), password=$('#pw').value;
+  if(!login_id||!password){$('#lerr').textContent='Enter your Company ID and password.';return;}
   const btn=$('#go');btn.disabled=true;btn.textContent='Signing in…';
-  const {data,error} = await sb.auth.signInWithPassword({email, password});
-  btn.disabled=false;btn.textContent='Sign in';
-  if (error) { $('#lerr').textContent = error.message; toast('Sign-in failed. Check your email and password.','error'); return; }
-  const meta=data?.user?.user_metadata||{};
-  const expiresAt=meta.temporary_password_expires_at ? Date.parse(meta.temporary_password_expires_at) : 0;
-  if(meta.must_change_password===true && expiresAt && Date.now()>expiresAt){
-    await sb.auth.signOut();
-    $('#lerr').textContent='Your temporary password has expired. Please contact the HHG BI Suite administrator for a new one.';
-    toast('Temporary password expired. Contact the administrator.','error',5000);
-  }
+  try{
+    const {data,error}=await sb.functions.invoke('employee-login',{body:{login_id,password}});
+    if(error||!data?.session)throw new Error(data?.error||error?.message||'Invalid Company ID or password.');
+    const {data:sessionData,error:sessionError}=await sb.auth.setSession({access_token:data.session.access_token,refresh_token:data.session.refresh_token});
+    if(sessionError)throw sessionError;
+    const meta=sessionData?.user?.user_metadata||{};
+    const expiresAt=meta.temporary_password_expires_at ? Date.parse(meta.temporary_password_expires_at) : 0;
+    if(meta.must_change_password===true && expiresAt && Date.now()>expiresAt){
+      await sb.auth.signOut();
+      $('#lerr').textContent='Your temporary password has expired. Please contact the HHG BI Suite administrator for a new one.';
+      toast('Temporary password expired. Contact the administrator.','error',5000);
+    }
+  }catch(error){
+    $('#lerr').textContent='Unable to sign in. Check your Company ID and password, or contact the administrator.';
+    toast('Sign-in failed. Check your Company ID and password.','error');
+    console.error('[HHG BI] Employee sign-in failed:',error);
+  }finally{btn.disabled=false;btn.textContent='Sign in';}
 };
 $('#pw').onkeydown = e => { if (e.key==='Enter') $('#go').click(); };
 $('#forgotLink').onclick = async () => {
-  const email=$('#em').value.trim();
-  if(!email){$('#lerr').textContent='Enter your email first, then click Forgot password?';$('#em').focus();return;}
+  const email=window.prompt('Enter your registered email address to receive a password reset link:');
+  if(!email)return;
   $('#lerr').textContent='';
-  const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:window.location.origin+window.location.pathname});
-  if(error){$('#lerr').textContent=error.message;toast('Could not send password reset email: '+error.message,'error');return;}
+  const {error}=await sb.auth.resetPasswordForEmail(email.trim().toLowerCase(),{redirectTo:window.location.origin+window.location.pathname});
+  if(error){$('#lerr').textContent='Could not send the password reset email. Please contact the administrator.';toast('Could not send password reset email.','error');return;}
   toast('If that email is registered, a password reset link has been sent.');
 };
 function showPasswordGate(mode='first-login'){
