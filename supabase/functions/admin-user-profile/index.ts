@@ -28,7 +28,7 @@ Deno.serve(async (req: Request) => {
   const userId = String(body.user_id ?? "").trim();
   const firstName = String(body.first_name ?? "").trim();
   const lastName = String(body.last_name ?? "").trim();
-  const employeeId = String(body.employee_id ?? "").trim();
+  const employeeId = String(body.employee_id ?? "").trim().toUpperCase();
   if (!userId || !firstName || !lastName || !employeeId) return json({ error: "User ID, first name, last name, and company ID are required." }, 400);
   if (firstName.length > 80 || lastName.length > 80 || employeeId.length > 40) return json({ error: "One or more fields exceed the allowed length." }, 400);
   const { data: target, error: targetError } = await admin.from("profiles").select("id").eq("id", userId).maybeSingle();
