@@ -1921,14 +1921,15 @@ function pace(){
   const isoAdd=(iso,n)=>{const d=new Date(iso+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);};
   const validIso=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||'');
   const todayIso=today();
-  const mode=S.paceCalMode||'occ';
-  let from=S.paceCalFrom||todayIso,to=S.paceCalTo||isoAdd(todayIso,13);
+  const mode=S.paceCalMode||'pickup';
+  const defaultFrom=isoAdd(todayIso,-13),defaultTo=todayIso;
+  let from=S.paceCalFrom||defaultFrom,to=S.paceCalTo||defaultTo;
   if(!validIso(from))from=todayIso;
   if(!validIso(to)||to<from)to=isoAdd(from,13);
   if((Date.parse(to+'T00:00:00Z')-Date.parse(from+'T00:00:00Z'))/86400000>29)to=isoAdd(from,29);
   S.paceCalFrom=from;S.paceCalTo=to;
   const preset=(key,label)=>'<button type="button" class="tab '+(S.paceCalPreset===key?'on':'')+'" data-pace-cal="'+key+'">'+label+'</button>';
-  const calToolbar='<div class="pace-cal-toolbar"><div class="pace-cal-presets">'+preset('past','Past 2W')+preset('around','±2W')+preset('next','Next 2W')+preset('30','Next 30D')+'</div><label>From <input type="date" id="paceCalFrom" value="'+from+'"></label><label>To <input type="date" id="paceCalTo" value="'+to+'"></label><span class="pace-cal-hint">Max 30 days</span><div class="pace-cal-mode"><button type="button" class="tab '+(mode==='occ'?'on':'')+'" data-pace-mode="occ">OCC %</button><button type="button" class="tab '+(mode==='sold'?'on':'')+'" data-pace-mode="sold">Sold / Rooms</button></div></div>';
+  const calToolbar='<div class="pace-cal-toolbar"><div class="pace-cal-presets">'+preset('past','Past 2W')+preset('around','±2W')+preset('next','Next 2W')+preset('30','Next 30D')+'</div><label>From <input type="date" id="paceCalFrom" value="'+from+'"></label><label>To <input type="date" id="paceCalTo" value="'+to+'"></label><span class="pace-cal-hint">Max 30 days</span><div class="pace-cal-mode"><button type="button" class="tab '+(mode==='pickup'?'on':'')+'" data-pace-mode="pickup">Daily Pickup</button><button type="button" class="tab '+(mode==='occ'?'on':'')+'" data-pace-mode="occ">OCC %</button><button type="button" class="tab '+(mode==='sold'?'on':'')+'" data-pace-mode="sold">Sold / Rooms</button></div></div>';
   const rangeDays=[];for(let d=from;d<=to;d=isoAdd(d,1))rangeDays.push(d);
   const latestByProperty=new Map();
   props.forEach(p=>{
@@ -1938,11 +1939,24 @@ function pace(){
     const map=new Map(rows.filter(r=>r.snapshot_date===latest).map(r=>[r.year_no+'-'+pad(r.month_no)+'-'+pad(r.stay_day),+r.ty_rooms_sold||0]));
     latestByProperty.set(p.code,{snapshot:latest,days:map});
   });
+  // Daily pickup is the change in ADR Accommodations Booked between consecutive report snapshots.
+  const pickupByProperty=new Map();
+  props.forEach(p=>{
+    const rows=monthRows.filter(r=>r.property===p.code).sort((a,b)=>a.snapshot_date.localeCompare(b.snapshot_date));
+    const map=new Map();
+    rows.forEach((r,i)=>map.set(r.snapshot_date,i===0?null:r.rooms_sold-rows[i-1].rooms_sold));
+    pickupByProperty.set(p.code,map);
+  });
   const groupDefs=[{name:'Town',codes:['HHO','HSR','HVV','JBH','HZG']},{name:'Lio',codes:['HPCL']},{name:'Nacpan',codes:['HNBG','HNBR','HNBV']}];
   const dateHead=rangeDays.map(d=>'<th><span>'+d.slice(5,7)+'/'+d.slice(8,10)+'</span><small>'+new Date(d+'T00:00:00').toLocaleDateString('en-PH',{weekday:'short'})+'</small></th>').join('');
   const calFmt=n=>Number(n||0).toLocaleString('en-PH');
-  const cellValue=(sold,rooms)=>mode==='sold'?calFmt(sold)+'/'+calFmt(rooms):(rooms?pct(sold/rooms):'–');
+  const cellValue=(sold,rooms)=>mode==='pickup'?(sold===null?'—':(sold>0?'+':'')+calFmt(sold)):mode==='sold'?calFmt(sold)+'/'+calFmt(rooms):(rooms?pct(sold/rooms):'–');
   const rowCells=codes=>rangeDays.map(d=>{
+    if(mode==='pickup'){
+      let total=0,found=false,baseline=false;
+      props.filter(p=>codes.includes(p.code)).forEach(p=>{const m=pickupByProperty.get(p.code);if(m?.has(d)){const v=m.get(d);if(v===null)baseline=true;else total+=v;found=true;}});
+      return !found?'<td class="pace-cal-empty">–</td>':'<td class="'+(total>0?'up':total<0?'dn':'')+'">'+(baseline&&total===0?'—':cellValue(total,0))+'</td>';
+    }
     let sold=0,rooms=0,found=false;
     props.filter(p=>codes.includes(p.code)).forEach(p=>{const v=latestByProperty.get(p.code)?.days.get(d);if(v!==undefined){sold+=v;rooms+=+p.total_rooms||0;found=true;}});
     return !found?'<td class="pace-cal-empty">–</td>':'<td class="'+(d<todayIso?'pace-cal-past':'pace-cal-otb')+'">'+cellValue(sold,rooms)+'</td>';
@@ -1955,19 +1969,37 @@ function pace(){
     calRows+='<tr class="pace-cal-group"><td class="pace-cal-name">▾ '+g.name+' <small>('+roomTotal+' rooms)</small></td>'+rowCells(g.codes)+'<td class="pace-cal-period">'+cellValue(period.sold,period.rooms)+'</td></tr>';
     members.forEach(p=>{
       const item=latestByProperty.get(p.code);
-      const pcells=rangeDays.map(d=>{const v=item?.days.get(d);return v===undefined?'<td class="pace-cal-empty">–</td>':'<td class="'+(d<todayIso?'pace-cal-past':'pace-cal-otb')+'">'+cellValue(v,+p.total_rooms||0)+'</td>';}).join('');
-      const pd=rangeDays.reduce((a,d)=>{const v=item?.days.get(d);if(v!==undefined){a.sold+=v;a.rooms+=+p.total_rooms||0;}return a;},{sold:0,rooms:0});
+      const pcells=rangeDays.map(d=>{
+        if(mode==='pickup'){
+          const m=pickupByProperty.get(p.code);
+          if(!m?.has(d))return '<td class="pace-cal-empty">–</td>';
+          const v=m.get(d);return '<td class="'+(v>0?'up':v<0?'dn':'')+'">'+cellValue(v,0)+'</td>';
+        }
+        const v=item?.days.get(d);return v===undefined?'<td class="pace-cal-empty">–</td>':'<td class="'+(d<todayIso?'pace-cal-past':'pace-cal-otb')+'">'+cellValue(v,+p.total_rooms||0)+'</td>';
+      }).join('');
+      const pd=rangeDays.reduce((a,d)=>{
+        if(mode==='pickup'){const m=pickupByProperty.get(p.code);if(m?.has(d)&&m.get(d)!==null){a.sold+=m.get(d);a.rooms++;}return a;}
+        const v=item?.days.get(d);if(v!==undefined){a.sold+=v;a.rooms+=+p.total_rooms||0;}return a;
+      },{sold:0,rooms:0});
       calRows+='<tr><td class="pace-cal-name pace-cal-property">'+p.name+' <small>('+p.total_rooms+')</small></td>'+pcells+'<td class="pace-cal-period">'+cellValue(pd.sold,pd.rooms)+'</td></tr>';
     });
   });
   const totalCells=rangeDays.map(d=>{
-    let sold=0,rooms=0,found=false;props.forEach(p=>{const v=latestByProperty.get(p.code)?.days.get(d);if(v!==undefined){sold+=v;rooms+=+p.total_rooms||0;found=true;}});
-    return found?'<td class="'+(d<todayIso?'pace-cal-past':'pace-cal-otb')+'">'+cellValue(sold,rooms)+'</td>':'<td class="pace-cal-empty">–</td>';
+    let sold=0,rooms=0,found=false,baseline=false;
+    props.forEach(p=>{
+      if(mode==='pickup'){const m=pickupByProperty.get(p.code);if(m?.has(d)){found=true;const v=m.get(d);if(v===null)baseline=true;else sold+=v;}}
+      else{const v=latestByProperty.get(p.code)?.days.get(d);if(v!==undefined){sold+=v;rooms+=+p.total_rooms||0;found=true;}}
+    });
+    if(!found)return '<td class="pace-cal-empty">–</td>';
+    return '<td class="'+(sold>0?'up':sold<0?'dn':(d<todayIso?'pace-cal-past':'pace-cal-otb'))+'">'+(mode==='pickup'&&baseline&&sold===0?'—':cellValue(sold,rooms))+'</td>';
   }).join('');
-  const totalPeriod=rangeDays.reduce((a,d)=>{props.forEach(p=>{const v=latestByProperty.get(p.code)?.days.get(d);if(v!==undefined){a.sold+=v;a.rooms+=+p.total_rooms||0;}});return a;},{sold:0,rooms:0});
+  const totalPeriod=rangeDays.reduce((a,d)=>{props.forEach(p=>{
+    if(mode==='pickup'){const m=pickupByProperty.get(p.code);if(m?.has(d)&&m.get(d)!==null){a.sold+=m.get(d);a.rooms++;}}
+    else{const v=latestByProperty.get(p.code)?.days.get(d);if(v!==undefined){a.sold+=v;a.rooms+=+p.total_rooms||0;}}
+  });return a;},{sold:0,rooms:0});
   calRows+='<tr class="pace-cal-total"><td class="pace-cal-name">Total ('+props.reduce((n,p)=>n+(+p.total_rooms||0),0)+' rooms)</td>'+totalCells+'<td class="pace-cal-period">'+cellValue(totalPeriod.sold,totalPeriod.rooms)+'</td></tr>';
   const calLatest=[...latestByProperty.values()].map(x=>x.snapshot).filter(Boolean).sort().at(-1)||'No Pace upload';
-  const calendarHtml='<section class="p pace-cal-card"><div class="pace-cal-title"><div><h3>Daily occupancy & room availability</h3><small>Source: Pace Report · Latest snapshot: '+calLatest+'</small></div></div>'+calToolbar+'<div class="pace-cal-legend"><span><i class="pace-dot past"></i>Past = actual stayed</span><span><i class="pace-dot otb"></i>Today onward = on the books (OTB)</span><span>Group / Total = rooms sold ÷ rooms available</span></div><div class="pace-cal-scroll"><table class="pace-cal-table"><thead><tr><th class="pace-cal-name">Hotel</th>'+dateHead+'<th class="pace-cal-period">Period</th></tr></thead><tbody>'+calRows+'</tbody></table></div></section>';
+  const calendarHtml='<section class="p pace-cal-card"><div class="pace-cal-title"><div><h3>Daily occupancy & room availability</h3><small>Source: Pace Report · Latest snapshot: '+calLatest+'</small></div></div>'+calToolbar+'<div class="pace-cal-legend">'+(mode==='pickup'?'Daily Pickup = change in ADR Accommodations Booked versus previous upload. First snapshot is baseline.':'<span><i class="pace-dot past"></i>Past = actual stayed</span><span><i class="pace-dot otb"></i>Today onward = on the books (OTB)</span><span>Group / Total = rooms sold ÷ rooms available</span>')+'</div><div class="pace-cal-scroll"><table class="pace-cal-table"><thead><tr><th class="pace-cal-name">Hotel</th>'+dateHead+'<th class="pace-cal-period">Period</th></tr></thead><tbody>'+calRows+'</tbody></table></div></section>';
   $('#view').innerHTML += calendarHtml;
   document.querySelectorAll('[data-pace-cal]').forEach(b=>b.onclick=()=>{
     const key=b.dataset.paceCal,base=today();
