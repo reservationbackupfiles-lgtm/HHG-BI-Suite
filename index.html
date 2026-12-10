@@ -798,7 +798,7 @@ const pct = n => n==null||isNaN(n) ? '–' : (n*100).toFixed(1)+'%';
 const pad = n => String(n).padStart(2,'0');
 const dim = (y,m) => new Date(y,m,0).getDate();
 const today = () => new Date(Date.now()+8*36e5).toISOString().slice(0,10);
-const S = {role:'viewer',user:null,props:[],pm:{},adr:[],res:[],cancellations:[],pace:[],view:'dash',reportType:'pace',reportMonth:today().slice(0,7),reportPage:1,reportPageSize:10,f:{},rg:{book:null,cin:null,cout:null},pk:{open:null},po:0,paceEntryMonth:today().slice(0,7),paceStayMonth:today().slice(0,7),resBookingMonth:today().slice(0,7),reportEntryMonth:today().slice(0,7),ex:false,logDate:today(),logPage:1,selectedProps:null,draftProps:null,propMenuOpen:false,dsrc:{},dd:null};
+const S = {role:'viewer',user:null,props:[],pm:{},adr:[],res:[],cancellations:[],pace:[],view:'dash',reportType:'pace',reportMonth:today().slice(0,7),reportPage:1,reportPageSize:10,f:{},rg:{book:null,cin:null,cout:null},pk:{open:null},po:0,paceEntryMonth:today().slice(0,7),paceStayMonth:today().slice(0,7),paceOffset:0,resBookingMonth:today().slice(0,7),reportEntryMonth:today().slice(0,7),ex:false,logDate:today(),logPage:1,selectedProps:null,draftProps:null,propMenuOpen:false,dsrc:{},dd:null};
 let charts = [];
 
 /* clock */
@@ -1044,19 +1044,18 @@ async function load(){
     })).filter(r => r.property && r.cancellation_date);
     const adrPace = rawAdrHistory.map(r=>{
       const stay=String(r.stay_date||''), snap=String(r.snapshot_date||'');
-      const property=codeById[String(r.property_id)], year_no=+stay.slice(0,4), month_no=+stay.slice(5,7);
-      return {property,snapshot_date:snap,year_no,month_no,day:+snap.slice(8,10),ty_rooms_sold:+r.rooms_sold||0,ty_capacity:(S.pm[property]?.total_rooms||0)*dim(year_no,month_no)};
-    }).filter(r=>r.property&&r.snapshot_date&&r.year_no&&r.month_no&&r.day);
+      const property=codeById[String(r.property_id)], year_no=+stay.slice(0,4), month_no=+stay.slice(5,7), stay_day=+stay.slice(8,10);
+      return {property,snapshot_date:snap,year_no,month_no,stay_day,day:+snap.slice(8,10),ty_rooms_sold:+r.rooms_sold||0,ty_capacity:(S.pm[property]?.total_rooms||0)*dim(year_no,month_no)};
+    }).filter(r=>r.property&&r.snapshot_date&&r.year_no&&r.month_no&&r.stay_day);
     const snapshotPace = rawPace.map(r=>{
       const d=String(r.stay_date||''), snap=String(r.snapshot_date||'');
-      const property=codeById[String(r.property_id)], year_no=+d.slice(0,4), month_no=+d.slice(5,7);
-      return {property,snapshot_date:snap,year_no,month_no,day:+snap.slice(8,10),ty_rooms_sold:+r.room_nights||0,ty_capacity:(S.pm[property]?.total_rooms||0)*dim(year_no,month_no)};
-    }).filter(r=>r.property&&r.snapshot_date&&r.year_no&&r.month_no&&r.day);
-    // Merge both history sources. adr_history is preferred for duplicate keys,
-    // but pace_snapshots must still contribute months missing from adr_history.
+      const property=codeById[String(r.property_id)], year_no=+d.slice(0,4), month_no=+d.slice(5,7), stay_day=+d.slice(8,10);
+      return {property,snapshot_date:snap,year_no,month_no,stay_day,day:+snap.slice(8,10),ty_rooms_sold:+r.room_nights||0,ty_capacity:(S.pm[property]?.total_rooms||0)*dim(year_no,month_no)};
+    }).filter(r=>r.property&&r.snapshot_date&&r.year_no&&r.month_no&&r.stay_day);
+    // Merge both history sources by property, snapshot, and full stay date.
     const paceByKey = new Map();
-    snapshotPace.forEach(r=>paceByKey.set([r.property,r.snapshot_date,r.year_no,r.month_no].join('|'),r));
-    adrPace.forEach(r=>paceByKey.set([r.property,r.snapshot_date,r.year_no,r.month_no].join('|'),r));
+    snapshotPace.forEach(r=>paceByKey.set([r.property,r.snapshot_date,r.year_no,r.month_no,r.stay_day].join('|'),r));
+    adrPace.forEach(r=>paceByKey.set([r.property,r.snapshot_date,r.year_no,r.month_no,r.stay_day].join('|'),r));
     S.pace = [...paceByKey.values()];
     return true;
   }catch(e){ $('#view').innerHTML = `<p class="err">Could not load data: ${e.message}</p>`; return false; }
@@ -1790,44 +1789,99 @@ function compare(){
   mk('#c0','line',MN,[y-1,y,y+1].map((v,i)=>({...ds(v,ser[i],[C2,C1,C3][i]),tension:.25,borderDash:i===2?[6,5]:[]})),mfmt);
 }
 
-/* Pace: Entry Month = when snapshot was generated; View Month = stay month being forecast */
+/* Pace: horizontal period buttons select the stay month; daily columns show stay dates. */
 function pace(){
   $('#ttl').textContent='Pace';
-  if(!S.pace.length)return empty('No Pace history yet. Upload ADR Pace reports daily to build historical Pace.');
-  const current=today().slice(0,7);
-  const entryMonths=[...new Set([current,...S.pace.map(r=>String(r.snapshot_date||'').slice(0,7)).filter(x=>/^\d{4}-\d{2}$/.test(x))])].sort().reverse();
-  if(!entryMonths.includes(S.paceEntryMonth))S.paceEntryMonth=current;
-  const entry=S.paceEntryMonth,[ey,em]=entry.split('-').map(Number);
-  const viewMonths=Array.from({length:5},(_,i)=>{const d=new Date(ey,em-1+i,1);return d.getFullYear()+'-'+pad(d.getMonth()+1);});
-  if(!viewMonths.includes(S.paceStayMonth))S.paceStayMonth=entry;
-  const stay=S.paceStayMonth,[sy,sm]=stay.split('-').map(Number),stayDays=dim(sy,sm),selected=selectedCodes();
-  const monthOptions=arr=>arr.map(m=>[m,reportMonthLabel(m)]);
-  const controls=`<div class="bar">${sharedPropertyFilter()}<div class="pill">Entry Month <select id="paceEntryMonth" aria-label="Entry month">${opts(monthOptions(entryMonths),entry)}</select></div><div class="pill">View Month <select id="paceStayMonth" aria-label="View month">${opts(monthOptions(viewMonths),stay)}</select></div></div>`;
-  const rows=S.pace.filter(r=>selected.includes(r.property)&&String(r.snapshot_date||'').slice(0,7)===entry&&r.year_no===sy&&r.month_no===sm);
-  const changeEntry=e=>{S.paceEntryMonth=e.target.value;S.paceStayMonth=e.target.value;pace();};
-  const changeStay=e=>{S.paceStayMonth=e.target.value;pace();};
-  if(!rows.length){
-    $('#view').innerHTML=controls+`<div class="p"><h3>No Pace data: ${reportMonthLabel(entry)} entry · ${reportMonthLabel(stay)} stay</h3><p class="note">No snapshot exists for this stay month in the selected entry month. Upload the ADR Pace report with its Snapshot Date set to a date in ${reportMonthLabel(entry)}. You can select another Entry Month or View Month. Existing historical snapshots are retained.</p></div>`;
-    $('#paceEntryMonth').onchange=changeEntry;$('#paceStayMonth').onchange=changeStay;return;
+  const current=today().slice(0,7), selected=selectedCodes();
+  const props=S.props.filter(p=>selected.includes(p.code));
+  const offset=Number.isInteger(+S.paceOffset)&&+S.paceOffset>=0&&+S.paceOffset<=4?+S.paceOffset:0;
+  S.paceOffset=offset;
+  const monthAt=n=>{
+    const parts=current.split('-').map(Number),d=new Date(Date.UTC(parts[0],parts[1]-1+n,1));
+    return d.getUTCFullYear()+'-'+pad(d.getUTCMonth()+1);
+  };
+  const stay=monthAt(offset),parts=stay.split('-').map(Number),sy=parts[0],sm=parts[1],days=dim(sy,sm);
+  const periods=Array.from({length:5},(_,i)=>{
+    const m=monthAt(i),label=i===0?'This month':(i*30)+' days';
+    return '<button type="button" class="tab '+(i===offset?'on':'')+'" data-pace-offset="'+i+'" aria-pressed="'+(i===offset)+'">'+label+' · '+MN[+m.slice(5)-1]+'</button>';
+  }).join('');
+  const controls='<div class="bar pace-toolbar">'+sharedPropertyFilter()+'<div class="pace-periods" role="group" aria-label="Pace stay month">'+periods+'</div></div>';
+  const monthRows=S.pace.filter(r=>selected.includes(r.property)&&r.year_no===sy&&r.month_no===sm&&+r.stay_day>=1&&+r.stay_day<=days);
+  const byProp=new Map();
+  props.forEach(p=>{
+    const rows=monthRows.filter(r=>r.property===p.code);
+    const snaps=[...new Set(rows.map(r=>String(r.snapshot_date||'').slice(0,10)).filter(d=>d.length===10))].sort();
+    const latest=snaps.at(-1)||null,previous=snaps.length>1?snaps.at(-2):null;
+    const dayMap=snap=>{
+      const m=new Map();
+      if(snap)rows.filter(r=>String(r.snapshot_date||'').slice(0,10)===snap).forEach(r=>m.set(+r.stay_day,+r.ty_rooms_sold));
+      return m;
+    };
+    byProp.set(p.code,{latest,previous,current:dayMap(latest),prior:dayMap(previous)});
+  });
+  const latestDates=[...byProp.values()].map(x=>x.latest).filter(Boolean).sort();
+  const latestUpload=latestDates.at(-1)||null;
+  const missing=props.filter(p=>!byProp.get(p.code).latest).length;
+  const capFor=p=>(+p.total_rooms||0)*days;
+  const capacity=props.reduce((n,p)=>n+capFor(p),0);
+  const sum=m=>[...m.values()].reduce((n,v)=>n+(Number.isFinite(v)?v:0),0);
+  const latestTotal=props.reduce((n,p)=>n+sum(byProp.get(p.code).current),0);
+  let added=0,priorTotal=0,hasPrevious=false;
+  const changes=new Map();
+  props.forEach(p=>{
+    const x=byProp.get(p.code),d=new Map();
+    if(x.latest&&x.previous){
+      hasPrevious=true;priorTotal+=sum(x.prior);
+      for(let day=1;day<=days;day++)if(x.current.has(day)&&x.prior.has(day))d.set(day,x.current.get(day)-x.prior.get(day));
+      added+=[...d.values()].reduce((n,v)=>n+v,0);
+    }
+    changes.set(p.code,d);
+  });
+  const totalChanges=new Map();
+  for(let day=1;day<=days;day++){
+    const v=props.filter(p=>changes.get(p.code).has(day)).map(p=>changes.get(p.code).get(day));
+    if(v.length)totalChanges.set(day,v.reduce((a,b)=>a+b,0));
   }
-  const dates=[...new Set(rows.map(r=>r.snapshot_date))].sort(),latest=dates.at(-1),previous=dates.length>1?dates.at(-2):null;
-  const map=new Map();rows.forEach(r=>map.set(r.property+'|'+r.snapshot_date,r));
-  const props=S.props.filter(p=>selected.includes(p.code)&&rows.some(r=>r.property===p.code));
-  const val=(c,d)=>{const r=map.get(c+'|'+d);return r?+r.ty_rooms_sold:null;},cap=c=>(S.pm[c]?.total_rooms||0)*stayDays;
-  const series={};props.forEach(p=>series[p.code]=dates.map(d=>val(p.code,d)));
-  const totals=dates.map((d,i)=>{const a=props.map(p=>series[p.code][i]).filter(v=>v!=null);return a.length?a.reduce((x,y)=>x+y,0):null;});
-  const capacity=props.reduce((n,p)=>n+cap(p.code),0),last=dates.length-1;
-  const cell=(i,v,c)=>v==null?'<td class="no"><small>no record</small></td>':`<td${i===last?' class="now"':''}><b>${fmt(v)}</b><small>${pct(c?v/c:NaN)}</small></td>`;
-  const add=(a,i)=>{if(!i)return '<td><span class="mu">–</span></td>';const v=a[i],p=a[i-1];if(v==null||p==null)return '<td class="no"></td>';const d=v-p,k=d>0?'up':d<0?'dn':'mu',sg=d>0?'+':d<0?'−':'';return `<td${i===last?' class="now"':''}><b class="${k}">${sg}${fmt(Math.abs(d))}</b><small class="${k}">${sg}${p?(Math.abs(d)/p*100).toFixed(1):'0.0'}%</small></td>`;};
-  const head=`<tr><th class="f">Hotel</th>${dates.map((d,i)=>{const x=new Date(d+'T00:00:00');return `<th${i===last?' class="now"':''}>${MN[x.getMonth()]} ${x.getDate()}<br>${WD[x.getDay()]}</th>`;}).join('')}</tr>`;
-  let body=props.map(p=>`<tr><td class="f"><b>${p.name}</b><small>${p.total_rooms} rooms · ${fmt(cap(p.code))} room nights</small></td>${dates.map((d,i)=>cell(i,series[p.code][i],cap(p.code))).join('')}</tr>`).join('');
-  body+=`<tr class="tr"><td class="f"><b>All hotels</b><small>${fmt(capacity)} room nights</small></td>${dates.map((d,i)=>cell(i,totals[i],capacity)).join('')}</tr>`;
-  body+=`<tr><td class="f"><button class="lb" data-a="ex">Added since last upload</button><small>change from previous snapshot</small></td>${dates.map((d,i)=>add(totals,i)).join('')}</tr>`;
-  body+=props.map(p=>`<tr class="sub"><td class="f"><b>${p.name}</b><small>added since previous snapshot</small></td>${dates.map((d,i)=>add(series[p.code],i)).join('')}</tr>`).join('');
-  const total=totals[last],prev=previous?totals[last-1]:null,day=entry===current?+today().slice(8,10):new Date(sy,sm,0).getDate(),missing=Math.max(0,day-dates.length);
-  $('#view').innerHTML=controls+`<div class="cards"><div class="c"><small>Room nights on the books</small><b>${fmt(total)}</b><i>latest entry: ${latest}</i></div><div class="c"><small>Occupancy on books</small><b>${pct(capacity?total/capacity:NaN)}</b><i>of ${fmt(capacity)} room nights</i></div><div class="c"><small>Added since previous upload</small><b class="up">${prev==null?'–':(total-prev>=0?'+':'')+fmt(total-prev)}</b><i>${prev==null?'No earlier snapshot in this entry month':fmt(prev)+' before'}</i></div><div class="c"><small>Missing upload days</small><b class="${missing?'dn':''}">${missing}</b><i>calendar days without an entry snapshot</i></div></div>
-  <div class="p"><h3>${reportMonthLabel(stay)} Pace generated in ${reportMonthLabel(entry)}</h3><p class="note"><b>Entry Month:</b> ${reportMonthLabel(entry)} · <b>View Month:</b> ${reportMonthLabel(stay)} · <b>Snapshot dates:</b> ${dates[0]} to ${latest}. Entry Month selects when the snapshot was generated; View Month selects the stay month being forecast.</p><table class="dm${S.ex?' open':''}">${head}${body}</table><p class="note">Only snapshots generated in the selected Entry Month are shown. Historical records remain stored.</p></div>`;
-  $('#paceEntryMonth').onchange=changeEntry;$('#paceStayMonth').onchange=changeStay;
+  const sign=n=>n>0?'+':n<0?'−':'';
+  const totalCell=(v,c)=>'<td><b>'+fmt(v)+'</b><small>'+pct(c?v/c:NaN)+'</small></td>';
+  const dayCell=(m,d,c)=>!m.has(d)?'<td class="no"><small>no record</small></td>':'<td><b>'+fmt(m.get(d))+'</b><small>'+pct(c?m.get(d)/c:NaN)+'</small></td>';
+  const deltaCell=(m,d,c)=>{
+    if(!m.has(d))return '<td><span class="mu">–</span></td>';
+    const v=m.get(d),k=v>0?'up':v<0?'dn':'mu';
+    return '<td><b class="'+k+'">'+sign(v)+fmt(Math.abs(v))+'</b><small class="'+k+'">'+(c?sign(v)+(Math.abs(v)/c*100).toFixed(1):'0.0')+'%</small></td>';
+  };
+  const headers=Array.from({length:days},(_,i)=>{
+    const d=new Date(Date.UTC(sy,sm-1,i+1));
+    return '<th>'+MN[sm-1]+' '+(i+1)+'<br>'+WD[d.getUTCDay()]+'</th>';
+  }).join('');
+  const head='<thead><tr><th class="f">Hotel</th><th>Total</th>'+headers+'</tr></thead>';
+  let body=props.map(p=>{
+    const x=byProp.get(p.code),m=x.current,c=capFor(p),t=sum(m);
+    return '<tr><td class="f"><b>'+p.name+'</b><small>'+p.total_rooms+' rooms · '+fmt(c)+' room nights</small></td>'+(x.latest?totalCell(t,c):'<td class="no"><small>no record</small></td>')+Array.from({length:days},(_,i)=>dayCell(m,i+1,c)).join('')+'</tr>';
+  }).join('');
+  const allDays=Array.from({length:days},(_,i)=>{
+    const d=i+1,v=props.filter(p=>byProp.get(p.code).current.has(d)).map(p=>byProp.get(p.code).current.get(d));
+    return v.length?totalCell(v.reduce((a,b)=>a+b,0),capacity):'<td class="no"><small>no record</small></td>';
+  }).join('');
+  body+='<tr class="tr"><td class="f"><b>All hotels</b><small>'+fmt(capacity)+' room nights</small></td>'+totalCell(latestTotal,capacity)+allDays+'</tr>';
+  body+='<tr><td class="f"><button class="lb" data-a="ex">Added since previous upload</button><small>by stay date</small></td><td>'+(hasPrevious?'<b class="'+(added>=0?'up':'dn')+'">'+sign(added)+fmt(Math.abs(added))+'</b><small class="'+(added>=0?'up':'dn')+'">'+(capacity?sign(added)+(Math.abs(added)/capacity*100).toFixed(1):'0.0')+'%</small>':'<span class="mu">–</span>')+'</td>'+Array.from({length:days},(_,i)=>deltaCell(totalChanges,i+1,capacity)).join('')+'</tr>';
+  body+=props.map(p=>{
+    const x=byProp.get(p.code),m=changes.get(p.code),v=sum(m),c=capFor(p);
+    return '<tr class="sub"><td class="f"><b>'+p.name+'</b><small>added since previous upload'+(x.previous?' · '+x.previous:'')+'</small></td><td>'+(x.previous?'<b class="'+(v>=0?'up':'dn')+'">'+sign(v)+fmt(Math.abs(v))+'</b><small class="'+(v>=0?'up':'dn')+'">'+(c?sign(v)+(Math.abs(v)/c*100).toFixed(1):'0.0')+'%</small>':'<span class="mu">–</span>')+'</td>'+Array.from({length:days},(_,i)=>deltaCell(m,i+1,c)).join('')+'</tr>';
+  }).join('');
+  const addedLabel=hasPrevious?sign(added)+fmt(Math.abs(added)):'–';
+  const priorLabel=hasPrevious?fmt(priorTotal)+' before (comparable properties)':'No earlier comparable upload';
+  $('#view').innerHTML=controls+
+    '<div class="cards">'+
+    '<div class="c"><small>Room nights on the books</small><b>'+fmt(latestTotal)+'</b><i>latest upload: '+(latestUpload||'no record')+'</i></div>'+
+    '<div class="c"><small>Occupancy for the month</small><b>'+pct(capacity?latestTotal/capacity:NaN)+'</b><i>of '+fmt(capacity)+' room nights</i></div>'+
+    '<div class="c"><small>Added since the previous upload</small><b class="'+(added>=0?'up':'dn')+'">'+addedLabel+'</b><i>'+priorLabel+'</i></div>'+
+    '<div class="c"><small>Missing uploads</small><b class="'+(missing?'dn':'')+'">'+missing+'</b><i>properties with no upload for this stay month</i></div></div>'+
+    '<div class="p"><h3>Room nights on the books for '+reportMonthLabel(stay)+', by stay date</h3>'+
+    (monthRows.length?'<div class="daygrid-scroll"><table class="dm'+(S.ex?' open':'')+'">'+head+'<tbody>'+body+'</tbody></table></div>'+
+    '<p class="note">Each property shows its latest uploaded Pace snapshot for '+reportMonthLabel(stay)+'. The Total column sums the month; each dated column shows room nights for that stay date. Added Since Previous Upload compares each property latest snapshot with its immediately preceding snapshot for the same stay month. Missing property or stay-date records are not treated as zero.</p>':
+    '<p class="note">No Pace snapshots are available for this stay month and property selection. Upload the ADR Pace report for the selected stay month to populate the daily table.</p>')+'</div>';
+  document.querySelectorAll('[data-pace-offset]').forEach(b=>b.onclick=()=>{S.paceOffset=+b.dataset.paceOffset;pace();});
 }
 /* Day grid (bookings received / cancelled): rows = days, columns = hotels. Click a number for the bookings behind it. */
 const sm = (x,k) => x.reduce((s,r)=>s+(+r[k]||0),0);
@@ -1878,15 +1932,21 @@ function buildReportData(){
   const props=Object.fromEntries(S.props.map(p=>[p.code,p]));
   if(type==='pace'){
     const entryMonth=S.reportEntryMonth||today().slice(0,7);
-    const rows=S.pace.filter(r=>r.year_no===+month.slice(0,4)&&r.month_no===+month.slice(5,7)&&String(r.snapshot_date||'').slice(0,7)===entryMonth&&codes.includes(r.property))
-      .sort((a,b)=>a.snapshot_date.localeCompare(b.snapshot_date)||a.property.localeCompare(b.property));
+    const source=S.pace.filter(r=>r.year_no===+month.slice(0,4)&&r.month_no===+month.slice(5,7)&&String(r.snapshot_date||'').slice(0,7)===entryMonth&&codes.includes(r.property));
+    const grouped=new Map();
+    source.forEach(r=>{
+      const key=[r.property,r.snapshot_date].join('|');
+      const item=grouped.get(key)||{property:r.property,snapshot_date:r.snapshot_date,year_no:r.year_no,month_no:r.month_no,rooms_sold:0};
+      item.rooms_sold+=+r.ty_rooms_sold||0;grouped.set(key,item);
+    });
+    const rows=[...grouped.values()].sort((a,b)=>a.snapshot_date.localeCompare(b.snapshot_date)||a.property.localeCompare(b.property));
     const detail=rows.map(r=>({
       'Stay Month':month,'Property':props[r.property]?.name||r.property,'Property Code':r.property,
-      'Upload Date':r.snapshot_date,'Room Nights on the Books':+r.ty_rooms_sold||0,
+      'Upload Date':r.snapshot_date,'Room Nights on the Books':r.rooms_sold,
       'Room Night Capacity':(props[r.property]?.total_rooms||0)*dim(r.year_no,r.month_no),
-      'Occupancy on Books':((props[r.property]?.total_rooms||0)*dim(r.year_no,r.month_no))?((+r.ty_rooms_sold||0)/((props[r.property]?.total_rooms||0)*dim(r.year_no,r.month_no))):null
+      'Occupancy on Books':((props[r.property]?.total_rooms||0)*dim(r.year_no,r.month_no))?(r.rooms_sold/((props[r.property]?.total_rooms||0)*dim(r.year_no,r.month_no))):null
     }));
-    return {title:`Pace History - ${reportMonthLabel(month)}`,rows:detail,headers:['Stay Month','Property','Property Code','Upload Date','Room Nights on the Books','Room Night Capacity','Occupancy on Books'],note:'Historical daily snapshots for the selected stay month, limited to the selected Entry Month. Upload Date is when the Pace file was generated/uploaded; it is not the stay date.'};
+    return {title:`Pace History - ${reportMonthLabel(month)}`,rows:detail,headers:['Stay Month','Property','Property Code','Upload Date','Room Nights on the Books','Room Night Capacity','Occupancy on Books'],note:'Historical daily snapshots aggregated to one property/upload row for the selected stay month and Entry Month.'};
   }
   if(type==='monthly'){
     const source=S.adr.filter(r=>`${r.year}-${pad(r.month)}`===month&&codes.includes(r.property));
