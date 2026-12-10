@@ -100,7 +100,32 @@ pre{background:var(--ink);color:#cfe0e4;padding:12px;border-radius:6px;min-heigh
 .upload-card,.summary-card,.log-card,.users-card{background:#fff;border:1px solid var(--line);border-radius:9px;padding:16px;margin-bottom:16px;min-width:0}
 .upload-card h3,.summary-card h3,.log-card h3,.users-card h3{margin:0 0 12px;font-size:15px}
 .upload-field{display:flex;align-items:center;justify-content:space-between;gap:12px;border:1px dashed #b8cbd1;border-radius:7px;padding:12px;margin:8px 0 12px;color:var(--mut);background:#fff;cursor:pointer}
-.user-create{padding:12px;border:1px solid var(--line);border-radius:8px;margin-bottom:16px;background:#f8fbfc}.user-create h4{margin:0 0 10px}.user-create-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:end}.user-create-fields>div{min-width:0}.user-create-fields input,.user-create-fields select,.user-role{width:100%;padding:9px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink)}.user-create-fields label{display:block;margin-bottom:5px;font-size:12px;color:var(--mut)}.user-table-wrap{max-width:100%;overflow-x:auto}.user-table-wrap table{min-width:560px}.user-role{min-width:100px}.user-save{padding:7px 10px;white-space:nowrap}.user-actions{display:flex;justify-content:flex-end;gap:7px;flex-wrap:wrap}.user-access{padding:7px 10px;white-space:nowrap;margin-top:0}.user-deactivate{background:#fff;color:var(--dn);border:1px solid #E6B8B3}.user-deactivate:hover{background:#FDF1F0;color:#922D24}.user-activate{background:#EAF5F0;color:#126B4C;border:1px solid #B8D9C9}.user-activate:hover{background:#D9EEE4;color:#0B573D}/* Small auto-dismissing confirmation toast */
+.user-create{padding:12px;border:1px solid var(--line);border-radius:8px;margin-bottom:16px;background:#f8fbfc}.user-create h4{margin:0 0 10px}.user-create-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:end}.user-create-fields>div{min-width:0}.user-create-fields input,.user-create-fields select,.user-role{width:100%;padding:9px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink)}.user-create-fields label{display:block;margin-bottom:5px;font-size:12px;color:var(--mut)}.user-table-wrap{max-width:100%;overflow-x:auto}.user-table-wrap table{min-width:560px}.user-role{min-width:100px}.user-save{padding:7px 10px;white-space:nowrap}
+.user-create-fields-employee{grid-template-columns:repeat(3,minmax(0,1fr))}
+.user-actions{display:flex;justify-content:flex-end;align-items:center;gap:7px;flex-wrap:nowrap}
+.user-action-btn,.user-access{height:36px;min-width:104px;padding:0 12px!important;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;font-size:12px;font-weight:700;border-radius:7px}
+.user-edit{background:#F1F5F3;color:#174C3D;border:1px solid #C8D9D1}
+.user-deactivate{background:#FFF;color:#A13D35;border:1px solid #D9A6A1}
+.user-deactivate:hover{background:#FFF1F0;color:#8C2F28}
+.user-activate{background:#EAF5F0;color:#126B4C;border:1px solid #B8D9C9}
+.user-activate:hover{background:#D9EEE4;color:#0B573D}
+.user-setup-warning{padding:10px;border:1px solid #E8C98A;border-radius:7px;background:#FFF8E8;color:#79520B;margin-bottom:12px}
+.user-edit-modal[hidden]{display:none!important}
+.user-edit-modal{position:fixed;inset:0;z-index:100001;display:grid;place-items:center;padding:18px}
+.user-edit-backdrop{position:absolute;inset:0;background:rgba(10,25,31,.65)}
+.user-edit-card{position:relative;width:min(100%,520px);background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 20px 60px rgba(0,0,0,.25);overflow:hidden}
+.user-edit-head{display:flex;align-items:center;justify-content:space-between;padding:17px 20px;border-bottom:1px solid var(--line)}
+.user-edit-head h3{margin:0}
+.user-edit-x{width:32px;height:32px;border:0;border-radius:50%;font-size:23px;cursor:pointer}
+.user-edit-fields{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:20px}
+.user-edit-fields>div{min-width:0}
+.user-edit-fields label{display:block;margin-bottom:5px;font-size:12px;font-weight:700}
+.user-edit-fields input{width:100%;box-sizing:border-box}
+.user-edit-fields .note{grid-column:1/-1;margin:0}
+.user-edit-actions{grid-column:1/-1;display:flex;justify-content:flex-end;gap:8px}
+.user-edit-cancel{background:#F1F5F3;color:#174C3D;border:1px solid #C8D9D1}
+@media(max-width:900px){.user-create-fields-employee{grid-template-columns:1fr 1fr}.user-actions{flex-wrap:wrap}}
+@media(max-width:600px){.user-create-fields-employee,.user-edit-fields{grid-template-columns:1fr}.user-action-btn,.user-access{min-width:92px}.user-actions{justify-content:flex-start}}.user-actions{display:flex;justify-content:flex-end;gap:7px;flex-wrap:wrap}.user-access{padding:7px 10px;white-space:nowrap;margin-top:0}.user-deactivate{background:#fff;color:var(--dn);border:1px solid #E6B8B3}.user-deactivate:hover{background:#FDF1F0;color:#922D24}.user-activate{background:#EAF5F0;color:#126B4C;border:1px solid #B8D9C9}.user-activate:hover{background:#D9EEE4;color:#0B573D}/* Small auto-dismissing confirmation toast */
 #toastHost{position:fixed;top:18px;right:18px;z-index:99999;display:flex;flex-direction:column;gap:8px;max-width:min(380px,calc(100vw - 28px));pointer-events:none}
 .toast{display:flex;align-items:flex-start;gap:10px;padding:12px 15px;border-radius:9px;background:#fff;color:var(--ink);border:1px solid var(--line);border-left:4px solid var(--up);box-shadow:0 8px 26px rgba(16,36,43,.18);font-size:13px;line-height:1.4;animation:toastIn .18s ease-out;transition:opacity .22s,transform .22s}
 .toast.error{border-left-color:var(--dn)}.toast .toast-mark{font-weight:800;color:var(--up)}.toast.error .toast-mark{color:var(--dn)}.toast.hide{opacity:0;transform:translateX(12px)}
@@ -2729,46 +2754,76 @@ if(!r.rows.length)throw new Error('No reservations found in the file.');
 async function users(){
   $('#ttl').textContent='Users';
   if(S.role!=='admin')return empty('Admins only.');
-  let {data,error}=await sb.from('profiles').select('id,email,role,active').order('email');
-  let activationReady=true;
+  let {data,error}=await sb.from('profiles').select('id,email,role,active,first_name,last_name,employee_id').order('email');
+  let identityReady=true,activationReady=true;
   if(error && /column .*active.* does not exist|could not find .*active.* column|schema cache/i.test(error.message||'')){
-    console.warn('[HHG BI] profiles.active is not available yet. Showing users in compatibility mode; deactivation controls remain disabled until the database migration is applied.');
-    const fallback=await sb.from('profiles').select('id,email,role').order('email');
-    data=fallback.data;error=fallback.error;activationReady=false;
+    activationReady=false;
+    const fallback=await sb.from('profiles').select('id,email,role,first_name,last_name,employee_id').order('email');
+    data=fallback.data;error=fallback.error;
+  }
+  if(error && /column .*first_name.* does not exist|column .*employee_id.* does not exist|schema cache/i.test(error.message||'')){
+    identityReady=false;
+    const fallback=await sb.from('profiles').select('id,email,role,active').order('email');
+    data=fallback.data;error=fallback.error;
   }
   if(error)return empty('Unable to load users: '+error.message);
   const rows=(data||[]).map(u=>{
     const active=activationReady ? u.active!==false : true, self=u.id===S.user.id;
-    const action=self?'Current user':activationReady?`<div class="user-actions"><button type="button" class="btn user-save" data-user-id="${u.id}">Save role</button><button type="button" class="btn user-access ${active?'user-deactivate':'user-activate'}" data-user-id="${u.id}" data-active="${active}" data-email="${encodeURIComponent(u.email||'this user')}">${active?'Deactivate':'Reactivate'}</button></div>`:`<button type="button" class="btn user-save" data-user-id="${u.id}">Save role</button>`;
-    return [u.email||'—',`<select class="user-role" data-user-id="${u.id}" ${self?'disabled':''}><option value="admin" ${(u.role||'viewer')==='admin'?'selected':''}>Admin</option><option value="viewer" ${(u.role||'viewer')==='viewer'?'selected':''}>Viewer</option></select>`,activationReady?`<span class="${active?'status-ok':'status-error'}">${active?'Active':'Deactivated'}</span>`:'<span class="mu">Not configured</span>',action];
+    const fullName=[u.first_name,u.last_name].filter(Boolean).join(' ') || 'Name not set';
+    const empId=u.employee_id||'—';
+    const actions=self?'Current user':`<div class="user-actions"><button type="button" class="btn user-action-btn user-edit" data-user-id="${u.id}">Edit</button><button type="button" class="btn user-action-btn user-save" data-user-id="${u.id}">Save role</button>${activationReady?`<button type="button" class="btn user-action-btn user-access ${active?'user-deactivate':'user-activate'}" data-user-id="${u.id}" data-active="${active}" data-email="${encodeURIComponent(fullName)}">${active?'Deactivate':'Reactivate'}</button>`:''}</div>`;
+    return [fullName,empId,u.email||'—',`<select class="user-role" data-user-id="${u.id}" ${self?'disabled':''}><option value="admin" ${(u.role||'viewer')==='admin'?'selected':''}>Admin</option><option value="viewer" ${(u.role||'viewer')==='viewer'?'selected':''}>Viewer</option></select>`,activationReady?`<span class="${active?'status-ok':'status-error'}">${active?'Active':'Deactivated'}</span>`:'<span class="mu">Not configured</span>',actions];
   });
-  $('#view').innerHTML=`<div class="p users-card"><h3>Users and access</h3>${activationReady?'': '<div class="note" style="padding:10px;border:1px solid #E8C98A;border-radius:7px;background:#FFF8E8;color:#79520B;margin-bottom:12px">Account deactivation is not configured in the connected database yet. Existing user and role management remains available. Apply the account-status migration to enable Deactivate / Reactivate.</div>'}<div class="user-create"><h4>Add account</h4><div class="user-create-fields"><div><label for="newUserEmail">Email</label><input id="newUserEmail" type="email" placeholder="name@company.com"></div><div><label for="newUserPassword">Temporary password</label><input id="newUserPassword" type="password" minlength="8" placeholder="At least 8 characters"></div><div><label for="newUserRole">Role</label><select id="newUserRole"><option value="viewer">Viewer</option><option value="admin">Admin</option></select></div><button type="button" class="btn" id="createUser">Create account</button></div><p class="note">Creates the account in Supabase Auth and assigns the selected role.</p><p id="userActionMsg" class="note"></p></div><div class="user-table-wrap">${rows.length?tbl(['Email','Role','Status','Action'],rows):'<p class="mu">No profiles found.</p>'}</div><p class="note">Deactivation preserves the account and its records but blocks future sign-ins. Reactivation restores access.</p></div>`;
-  $('#view').querySelectorAll('.user-save').forEach(btn=>btn.onclick=async()=>{
-    const id=btn.dataset.userId,role=$('#view').querySelector(`.user-role[data-user-id="${id}"]`)?.value;
+  $('#view').innerHTML=`<div class="p users-card"><h3>Users and access</h3>${identityReady?'':'<div class="note user-setup-warning">Employee name and Company ID fields are not yet configured. Apply the employee identity migration to enable them.</div>'}<div class="user-create"><h4>Add employee account</h4><div class="user-create-fields user-create-fields-employee"><div><label for="newUserFirst">First name</label><input id="newUserFirst" type="text" maxlength="80" placeholder="First name"></div><div><label for="newUserLast">Last name</label><input id="newUserLast" type="text" maxlength="80" placeholder="Last name"></div><div><label for="newUserEmployeeId">Company ID</label><input id="newUserEmployeeId" type="text" maxlength="40" placeholder="Employee ID"></div><div><label for="newUserEmail">Email address</label><input id="newUserEmail" type="email" placeholder="name@company.com"></div><div><label for="newUserPassword">Temporary password</label><input id="newUserPassword" type="password" minlength="8" placeholder="At least 8 characters"></div><div><label for="newUserRole">Role</label><select id="newUserRole"><option value="viewer">Viewer</option><option value="admin">Admin</option></select></div><button type="button" class="btn" id="createUser">Create account</button></div><p class="note">Company ID will be the employee's intended login ID. Email is retained for account recovery and official communications.</p><p id="userActionMsg" class="note"></p></div><div class="user-table-wrap">${rows.length?tbl(['Employee name','Company ID','Email address','Role','Status','Action'],rows):'<p class="mu">No profiles found.</p>'}</div><p class="note">Deactivation preserves the account and its records but blocks future sign-ins. Reactivation restores access.</p><div class="user-edit-modal" id="userEditModal" hidden><div class="user-edit-backdrop" data-close-user-edit></div><section class="user-edit-card" role="dialog" aria-modal="true" aria-labelledby="userEditTitle"><div class="user-edit-head"><h3 id="userEditTitle">Edit employee account</h3><button type="button" class="user-edit-x" id="closeUserEdit" aria-label="Close">×</button></div><div class="user-edit-fields"><input type="hidden" id="editUserId"><div><label for="editUserFirst">First name</label><input id="editUserFirst" maxlength="80"></div><div><label for="editUserLast">Last name</label><input id="editUserLast" maxlength="80"></div><div><label for="editUserEmployeeId">Company ID</label><input id="editUserEmployeeId" maxlength="40"></div><p id="editUserMessage" class="note"></p><div class="user-edit-actions"><button type="button" class="btn user-action-btn user-edit-cancel" id="cancelUserEdit">Cancel</button><button type="button" class="btn user-action-btn" id="saveUserProfile">Save changes</button></div></div></section></div></div>`;
+  const view=$('#view');
+  view.querySelectorAll('.user-save').forEach(btn=>btn.onclick=async()=>{
+    const id=btn.dataset.userId,role=view.querySelector(`.user-role[data-user-id="${id}"]`)?.value;
     btn.disabled=true;btn.textContent='Saving…';
     const {error}=await sb.functions.invoke('admin-create-user',{body:{action:'update-role',user_id:id,role}});
     if(error){toast('Could not update role: '+error.message,'error');btn.disabled=false;btn.textContent='Save role';return;}
     toast('Role updated successfully.');await users();
   });
-  $('#view').querySelectorAll('.user-access').forEach(btn=>btn.onclick=async()=>{
-    const id=btn.dataset.userId,active=btn.dataset.active==='true',email=decodeURIComponent(btn.dataset.email||'this user');
-    if(!confirm(`${active?'Deactivate':'Reactivate'} ${email}? ${active?'They will no longer be able to sign in. Their account and records will be retained.':'Their access will be restored.'}`))return;
+  view.querySelectorAll('.user-access').forEach(btn=>btn.onclick=async()=>{
+    const id=btn.dataset.userId,active=btn.dataset.active==='true',name=decodeURIComponent(btn.dataset.email||'this employee');
+    if(!confirm(`${active?'Deactivate':'Reactivate'} ${name}? ${active?'They will no longer be able to sign in. Their account and records will be retained.':'Their access will be restored.'}`))return;
     btn.disabled=true;btn.textContent=active?'Deactivating…':'Reactivating…';
     const {data,error}=await sb.functions.invoke('admin-user-access',{body:{user_id:id,active:!active}});
     if(error||!data?.ok){toast(error?.message||data?.error||'Could not update user access.','error',5000);btn.disabled=false;btn.textContent=active?'Deactivate':'Reactivate';return;}
-    toast(active?'User deactivated. Account and records retained.':'User reactivated.');await users();
+    toast(active?'Employee deactivated. Account and records retained.':'Employee reactivated.');await users();
   });
+  view.querySelectorAll('.user-edit').forEach(btn=>btn.onclick=()=>{
+    if(!identityReady){toast('Apply the employee identity migration first.','error');return;}
+    const u=(data||[]).find(x=>x.id===btn.dataset.userId);if(!u)return;
+    $('#editUserId').value=u.id;$('#editUserFirst').value=u.first_name||'';$('#editUserLast').value=u.last_name||'';$('#editUserEmployeeId').value=u.employee_id||'';$('#editUserMessage').textContent='';
+    $('#userEditModal').hidden=false;$('#editUserFirst').focus();
+  });
+  const closeEdit=()=>{$('#userEditModal').hidden=true;};
+  ['closeUserEdit','cancelUserEdit'].forEach(id=>$('#'+id).onclick=closeEdit);
+  view.querySelector('[data-close-user-edit]')?.addEventListener('click',closeEdit);
+  $('#saveUserProfile').onclick=async()=>{
+    const btn=$('#saveUserProfile'),msg=$('#editUserMessage');
+    const payload={user_id:$('#editUserId').value,first_name:$('#editUserFirst').value.trim(),last_name:$('#editUserLast').value.trim(),employee_id:$('#editUserEmployeeId').value.trim()};
+    if(!payload.first_name||!payload.last_name||!payload.employee_id){msg.textContent='Complete the first name, last name, and Company ID.';return;}
+    btn.disabled=true;btn.textContent='Saving…';msg.textContent='';
+    const {data,error}=await sb.functions.invoke('admin-user-profile',{body:payload});
+    btn.disabled=false;btn.textContent='Save changes';
+    if(error||!data?.ok){msg.textContent=error?.message||data?.error||'Could not save employee details.';return;}
+    toast('Employee details updated.');closeEdit();await users();
+  };
   $('#createUser').onclick=async()=>{
+    const first_name=$('#newUserFirst').value.trim(),last_name=$('#newUserLast').value.trim(),employee_id=$('#newUserEmployeeId').value.trim();
     const email=$('#newUserEmail').value.trim().toLowerCase(),password=$('#newUserPassword').value,role=$('#newUserRole').value,msg=$('#userActionMsg');
-    if(!email||password.length<8){msg.textContent='Enter a valid email and a password with at least 8 characters.';toast('Enter a valid email and a password with at least 8 characters.','error');return;}
+    if(!first_name||!last_name||!employee_id||!email||password.length<8){msg.textContent='Complete all employee details, enter a valid email, and use a password with at least 8 characters.';toast(msg.textContent,'error');return;}
     const btn=$('#createUser');btn.disabled=true;btn.textContent='Creating…';msg.textContent='';
     const {error}=await sb.functions.invoke('admin-create-user',{body:{email,password,role}});
     if(error){msg.textContent='Account creation failed: '+error.message;toast('Account creation failed: '+error.message,'error');btn.disabled=false;btn.textContent='Create account';return;}
-    msg.textContent='Account created and invitation email sent. The temporary password expires in 24 hours; the user must change it at first login.'; toast('Account created and invitation email sent.');
-    await users();
+    const {data:profile,error:lookupError}=await sb.from('profiles').select('id').eq('email',email).maybeSingle();
+    if(lookupError||!profile?.id){msg.textContent='Account was created, but employee details could not be linked. Please use Edit after confirming the profile appears.';toast(msg.textContent,'error',6000);await users();return;}
+    const {data:saveData,error:saveError}=await sb.functions.invoke('admin-user-profile',{body:{user_id:profile.id,first_name,last_name,employee_id}});
+    if(saveError||!saveData?.ok){msg.textContent='Account was created, but employee details were not saved: '+(saveError?.message||saveData?.error||'Unknown error');toast(msg.textContent,'error',6000);await users();return;}
+    toast('Employee account created successfully.');await users();
   };
-}
-/* clicks: filters, date picker, pace tabs */
+}/* clicks: filters, date picker, pace tabs */
 const A = {
   toggleProps: () => { S.draftProps=S.draftProps??(S.selectedProps===null?S.props.map(p=>p.code):[...S.selectedProps]); S.propMenuOpen=!S.propMenuOpen; },
   selectAllProps: () => { S.draftProps=S.props.map(p=>p.code); },
