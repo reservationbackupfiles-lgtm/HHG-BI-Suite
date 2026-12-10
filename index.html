@@ -1965,7 +1965,10 @@ function pace(){
   groupDefs.forEach(g=>{
     const members=props.filter(p=>g.codes.includes(p.code));if(!members.length)return;
     const roomTotal=members.reduce((n,p)=>n+(+p.total_rooms||0),0);
-    const period=rangeDays.reduce((a,d)=>{members.forEach(p=>{const v=latestByProperty.get(p.code)?.days.get(d);if(v!==undefined){a.sold+=v;a.rooms+=+p.total_rooms||0;}});return a;},{sold:0,rooms:0});
+    const period=rangeDays.reduce((a,d)=>{members.forEach(p=>{
+      if(mode==='pickup'){const m=pickupByProperty.get(p.code);if(m?.has(d)&&m.get(d)!==null){a.sold+=m.get(d);a.rooms++;}}
+      else{const v=latestByProperty.get(p.code)?.days.get(d);if(v!==undefined){a.sold+=v;a.rooms+=+p.total_rooms||0;}}
+    });return a;},{sold:0,rooms:0});
     calRows+='<tr class="pace-cal-group"><td class="pace-cal-name">▾ '+g.name+' <small>('+roomTotal+' rooms)</small></td>'+rowCells(g.codes)+'<td class="pace-cal-period">'+cellValue(period.sold,period.rooms)+'</td></tr>';
     members.forEach(p=>{
       const item=latestByProperty.get(p.code);
