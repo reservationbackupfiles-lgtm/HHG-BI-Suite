@@ -754,6 +754,13 @@ th{font-size:10.5px}
 .pace-pickup-details summary{cursor:pointer;font-size:11px;font-weight:700;padding:4px 2px}
 .pace-pickup-details .daygrid-scroll{margin-top:6px}
 .pace-pickup-details table{font-size:10.5px}
+
+/* Daily ADR pickup is a primary, separate Pace table */
+.pace-pickup-card{margin-bottom:10px}
+.pace-pickup-card .note{margin:0 0 8px}
+.pace-pickup-card table td b.up{color:#16804A}
+.pace-pickup-card table td b.dn{color:#C13E36}
+.pace-pickup-card table td small{display:block;font-size:9px;color:var(--mut);margin-top:2px}
 </style>
 </head>
 <body>
@@ -1915,9 +1922,16 @@ function pace(){
       const cls=v>0?'up':v<0?'dn':'mu';
       return '<td><b class="'+cls+'">'+sign(v)+fmt(Math.abs(v))+'</b></td>';
     }).join('');
-    return '<tr><td>'+p.name+'</td>'+cells+'</tr>';
+    return '<tr><td class="f"><b>'+p.name+'</b></td>'+cells+'</tr>';
   }).join('');
-  const deltaTable='<details class="pace-pickup-details"><summary>Added since last upload <span class="mu">· click to see each hotel</span></summary><div class="daygrid-scroll"><table class="dm"><thead><tr><th>Hotel</th>'+snapshots.map(d=>'<th>'+dateLabel(d)+'</th>').join('')+'</tr></thead><tbody>'+detailRows+'</tbody></table></div></details>';
+  const pickupTotals=snapshots.map((d,i)=>{
+    if(i===0)return '<td><small class="mu">baseline</small></td>';
+    const vals=props.map(p=>byProp.get(p.code).changes.get(d)).filter(v=>v!==undefined&&v!==null);
+    if(!vals.length)return '<td><small class="mu">–</small></td>';
+    const v=vals.reduce((a,b)=>a+b,0),cls=v>0?'up':v<0?'dn':'mu';
+    return '<td><b class="'+cls+'">'+sign(v)+fmt(Math.abs(v))+'</b><small>'+vals.length+'/'+props.length+' properties</small></td>';
+  }).join('');
+  const pickupTable='<div class="p pace-pickup-card"><h3>Daily Accommodations Pickup · '+reportMonthLabel(stay)+'</h3><p class="note">Net room nights added or deducted on each ADR upload, compared with the previous upload for the same stay month. Positive = increase; negative = decrease. First upload is the baseline.</p><div class="daygrid-scroll"><table class="dm"><thead><tr><th class="f">Hotel</th>'+snapshots.map(d=>'<th>'+dateLabel(d)+'<br>Net pickup</th>').join('')+'</tr></thead><tbody>'+detailRows+'<tr class="tr"><td class="f"><b>All hotels</b></td>'+pickupTotals+'</tr></tbody></table></div></div>';
   const latestText=latestUpload||'No ADR snapshot';
   $('#view').innerHTML=controls+
     '<div class="cards">'+
@@ -1925,8 +1939,8 @@ function pace(){
     '<div class="c"><small>Occupancy on books</small><b>'+(monthRows.length?pct(capacity?latestTotal/capacity:NaN):'–')+'</b><i>of '+fmt(capacity)+' available room nights</i></div>'+
     '<div class="c"><small>Added since previous upload</small><b class="'+(added>=0?'up':'dn')+'">'+(hasPrevious?sign(added)+fmt(Math.abs(added)):'–')+'</b><i>'+(hasPrevious?fmt(priorTotal)+' before · comparable properties':'Need at least two snapshots')+'</i></div>'+
     '<div class="c"><small>Missing uploads</small><b class="'+(missing?'dn':'')+'">'+missing+'</b><i>'+(missing?'No ADR snapshot: '+props.filter(p=>!byProp.get(p.code).current).map(p=>p.code).join(', '):'All selected properties have a snapshot')+'</i></div></div>'+
-    '<div class="p"><h3>Accommodations booked for '+reportMonthLabel(stay)+' · daily ADR snapshots</h3>'+
-    (monthRows.length?'<div class="daygrid-scroll"><table class="dm">'+head+'<tbody>'+body+'</tbody></table></div>'+deltaTable+
+    pickupTable+'<div class="p"><h3>Accommodations Booked snapshots · '+reportMonthLabel(stay)+'</h3>'+
+    (monthRows.length?'<div class="daygrid-scroll"><table class="dm">'+head+'<tbody>'+body+'</tbody></table></div>'+
     '<p class="note">Each column is the ADR upload date. Each cell shows the total Accommodations Booked (room nights) for the selected stay month as captured in that upload, plus its percentage of monthly available room nights. Daily pickup is the difference from the previous available ADR snapshot. Missing uploads are not treated as zero.</p>':
     '<p class="note">No ADR History snapshots are available for '+reportMonthLabel(stay)+'. Upload the ADR report daily for each property to build the pace history.</p>')+'</div>';
   document.querySelectorAll('[data-pace-offset]').forEach(b=>b.onclick=()=>{S.paceOffset=+b.dataset.paceOffset;pace();});
