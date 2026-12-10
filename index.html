@@ -771,6 +771,21 @@ th{font-size:10.5px}
 .pace-property-pickup table{font-size:10.5px}
 .pace-property-pickup td b.up{color:#16804A}
 .pace-property-pickup td b.dn{color:#C13E36}
+
+/* Pace pickup summary is an inline expandable table row */
+.pickup-expand{display:flex;align-items:center;gap:8px;width:100%;padding:7px 4px;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer;font:inherit}
+.pickup-expand:hover{background:rgba(16,120,83,.07);border-radius:5px}
+.pickup-expand b{display:block;font-size:11px;color:var(--ink)}
+.pickup-expand small{display:block;font-size:10px;color:var(--mut);margin-top:2px}
+.pickup-chevron{font-size:14px;color:var(--accent);font-weight:700}
+.pickup-detail-row[hidden]{display:none}
+.pickup-detail-row>td{padding:0!important;background:#fbfcfb}
+.pickup-detail-table{width:100%;border-collapse:collapse}
+.pickup-detail-table td{border-bottom:1px solid var(--line)}
+.pickup-detail-table td b.up{color:#16804A}
+.pickup-detail-table td b.dn{color:#C13E36}
+.dm td.future,.dm th.future{background:transparent}
+.daygrid-scroll{overflow-x:auto;max-width:100%}
 </style>
 </head>
 <body>
@@ -1885,8 +1900,8 @@ function pace(){
   const todayDate=today(),todayParts=todayDate.split('-').map(Number);
   const firstOfMonth=todayDate.slice(0,8)+'01';
   const twoWeeksAgo=new Date(Date.UTC(todayParts[0],todayParts[1]-1,todayParts[2]-13)).toISOString().slice(0,10);
-  const displayFrom=twoWeeksAgo>firstOfMonth?twoWeeksAgo:firstOfMonth;
-  const snapshots=Array.from({length:Math.max(0,Math.floor((Date.parse(todayDate+'T00:00:00Z')-Date.parse(displayFrom+'T00:00:00Z'))/86400000)+1)},(_,i)=>new Date(Date.parse(displayFrom+'T00:00:00Z')+i*86400000).toISOString().slice(0,10));
+  const displayFrom=firstOfMonth;
+  const snapshots=Array.from({length:days},(_,i)=>new Date(Date.UTC(sy,sm-1,i+1)).toISOString().slice(0,10));
   const fmt=n=>Number(n||0).toLocaleString('en-PH');
   const pct=n=>Number.isFinite(n)?(n*100).toFixed(1)+'%':'–';
   const sign=n=>n>0?'+':n<0?'−':'';
@@ -1913,7 +1928,7 @@ function pace(){
     const x=byProp.get(p.code);
     const cells=snapshots.map(d=>{
       const r=x.byDate.get(d);
-      if(!r)return '<td class="no"><small class="mu">no upload</small></td>';
+      if(!r)return d>todayDate?'<td class="future"></td>':'<td class="no"><small class="mu">no upload</small></td>';
       return '<td><b>'+fmt(r.rooms_sold)+'</b><small>'+pct(x.available?r.rooms_sold/x.available:NaN)+'</small></td>';
     }).join('');
     return '<tr><td class="f"><b>'+p.name+'</b><small>'+fmt(p.total_rooms)+' rooms · '+fmt(x.available)+' room nights</small></td>'+cells+'</tr>';
@@ -1931,7 +1946,6 @@ function pace(){
     const cls=v>0?'up':v<0?'dn':'mu';
     return '<td><b class="'+cls+'">'+sign(v)+fmt(Math.abs(v))+'</b><small>'+sign(v)+pct(priorTotal?Math.abs(v)/priorTotal:NaN)+'</small></td>';
   }).join('');
-  body+='<tr class="pickup-row"><td class="f"><b>Added since last upload</b><small>HHG net room-night change</small></td>'+pickupCells+'</tr>';
   const propertyPickupRows=props.map(p=>{
     const x=byProp.get(p.code);
     const cells=snapshots.map((d,i)=>{
@@ -1940,10 +1954,10 @@ function pace(){
       const cls=v>0?'up':v<0?'dn':'mu';
       return '<td><b class="'+cls+'">'+sign(v)+fmt(Math.abs(v))+'</b></td>';
     }).join('');
-    return '<tr><td class="f"><b>'+p.name+'</b></td>'+cells+'</tr>';
+    return '<tr class="pickup-property-row"><td class="f"><b>'+p.name+'</b></td>'+cells+'</tr>';
   }).join('');
-  const propertyPickup='<tr class="pickup-detail-row"><td colspan="'+(snapshots.length+1)+'"><details class="pace-property-pickup"><summary>▸ View daily additions by property</summary><div class="daygrid-scroll"><table class="dm"><thead><tr><th class="f">Hotel</th>'+snapshots.map(d=>'<th>'+dateLabel(d)+'</th>').join('')+'</tr></thead><tbody>'+propertyPickupRows+'</tbody></table></div></details></td></tr>';
-  body+=propertyPickup;
+  body+='<tr class="pickup-row"><td class="f"><button type="button" class="pickup-expand" aria-expanded="false" id="pacePickupToggle"><span class="pickup-chevron">▸</span><span><b>Added since last upload</b><small>Click here to expand by property</small></span></button></td>'+pickupCells+'</tr>';
+  body+='<tr class="pickup-detail-row" id="pacePickupDetails" hidden><td colspan="'+(snapshots.length+1)+'"><table class="dm pickup-detail-table"><tbody>'+propertyPickupRows+'</tbody></table></td></tr>';
   const latestText=latestUpload||'No ADR snapshot';
   $('#view').innerHTML=controls+
     '<div class="cards">'+
@@ -1953,8 +1967,15 @@ function pace(){
     '<div class="c"><small>Missing uploads</small><b class="'+(missing?'dn':'')+'">'+missing+'</b><i>'+(missing?'Missing latest upload: '+props.filter(p=>!byProp.get(p.code).rows.some(r=>r.snapshot_date===latestUpload)).map(p=>p.code).join(', '):'All selected properties have a snapshot')+'</i></div></div>'+
     '<div class="p"><h3>Room nights on the books for '+reportMonthLabel(stay)+', by upload day</h3>'+
     (monthRows.length?'<div class="daygrid-scroll"><table class="dm">'+head+'<tbody>'+body+'</tbody></table></div>'+
-    '<p class="note">Pace is based on the Accommodations Booked values in each uploaded ADR report. This table displays the latest 14 calendar days of the current upload month (or from the 1st if the month has fewer than 14 days). Each column is an upload date; values show total booked room nights and percentage of monthly room-night capacity. The bottom row shows the net increase or decrease since the previous available upload. Green = increase; red = decrease. A blank/no upload means no ADR file was recorded for that property and date.</p>':
+    '<p class="note">Pace is based on the Accommodations Booked values in each uploaded ADR report. This table displays every day of the selected stay month. Past dates without a report are marked no upload; future dates remain blank. Each column is an upload date; values show total booked room nights and percentage of monthly room-night capacity. The bottom row shows the net increase or decrease since the previous available upload. Green = increase; red = decrease. A blank/no upload means no ADR file was recorded for that property and date.</p>':
     '<p class="note">No ADR History snapshots are available for '+reportMonthLabel(stay)+'. Upload the ADR report daily for each property to build the pace history.</p>')+'</div>';
+  const pickupToggle=$('#pacePickupToggle'),pickupDetails=$('#pacePickupDetails');
+  if(pickupToggle&&pickupDetails)pickupToggle.onclick=()=>{
+    const open=pickupDetails.hidden;
+    pickupDetails.hidden=!open;
+    pickupToggle.setAttribute('aria-expanded',String(open));
+    pickupToggle.querySelector('.pickup-chevron').textContent=open?'▾':'▸';
+  };
   document.querySelectorAll('[data-pace-offset]').forEach(b=>b.onclick=()=>{S.paceOffset=+b.dataset.paceOffset;pace();});
 }
 /* Day grid (bookings received / cancelled): rows = days, columns = hotels. Click a number for the bookings behind it. */
