@@ -1921,6 +1921,7 @@ function pace(){
   const isoAdd=(iso,n)=>{const d=new Date(iso+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);};
   const validIso=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||'');
   const todayIso=today();
+  const mode=S.paceCalMode||'occ';
   let from=S.paceCalFrom||todayIso,to=S.paceCalTo||isoAdd(todayIso,13);
   if(!validIso(from))from=todayIso;
   if(!validIso(to)||to<from)to=isoAdd(from,13);
