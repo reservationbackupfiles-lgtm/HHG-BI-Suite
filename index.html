@@ -786,6 +786,19 @@ th{font-size:10.5px}
 .pickup-detail-table td b.dn{color:#C13E36}
 .dm td.future,.dm th.future{background:transparent}
 .daygrid-scroll{overflow-x:auto;max-width:100%}
+
+/* Data privacy notice */
+.login-privacy{width:100%;max-width:520px;margin:14px auto 0;text-align:left;color:var(--mut);font-size:12px}
+.login-privacy summary{display:inline-flex;align-items:center;gap:7px;color:var(--sea);font-weight:800;cursor:pointer;list-style:none}
+.login-privacy summary::-webkit-details-marker{display:none}
+.login-privacy summary:before{content:"ⓘ";font-size:14px}
+.login-privacy[open] summary{margin-bottom:9px}
+.login-privacy-content{max-height:230px;overflow:auto;padding:13px 15px;background:#F5F8F9;border:1px solid var(--line);border-radius:8px;line-height:1.55}
+.login-privacy-content strong{display:block;color:var(--ink);margin-bottom:7px}
+.login-privacy-content p{margin:0 0 8px}
+.login-privacy-content p:last-child{margin-bottom:0}
+.login-privacy-note{font-size:11px;font-style:italic}
+.login-privacy-link{display:block;margin-top:8px;color:var(--sun);font-size:11px;text-decoration:underline;cursor:pointer}
 </style>
 </head>
 <body>
@@ -820,6 +833,17 @@ th{font-size:10.5px}
       <div class="err" id="lerr"></div>
       <p class="login-clock" id="lclock"></p>
     </div>
+    <details class="login-privacy">
+      <summary>Data Privacy Notice</summary>
+      <div class="login-privacy-content">
+        <strong>HHG Accommodation BI — Data Privacy Notice</strong>
+        <p>This internal system is intended for authorized H Hospitality Group Corporation (HHG) personnel only. By signing in, you acknowledge that information accessed through the system is to be used only for legitimate, authorized business purposes, including accommodation reporting, reservation monitoring, revenue analysis, and operational decision-making.</p>
+        <p>The system may process business and reservation information, which may include guest or booking details. Access is restricted through individual user accounts and assigned permissions. Your access may be logged for system administration, security, and audit purposes.</p>
+        <p>Keep your login credentials confidential. Do not share accounts, take screenshots of identifiable guest information for unauthorized purposes, or download, copy, disclose, or transmit system data except as required and authorized for your work. Report suspected unauthorized access, loss, or disclosure promptly through HHG's approved reporting channels.</p>
+        <p>Personal information must be handled in accordance with the Data Privacy Act of 2012, applicable regulations, and HHG policies. For privacy questions or requests, contact HHG's designated Data Protection Officer or authorized company representative through official HHG channels.</p>
+        <p class="login-privacy-note">This notice is an internal system notice and does not replace HHG's official Privacy Notice or applicable company policies.</p>
+      </div>
+    </details>
     <div class="login-copyright">HHG Accommodation BI <span>·</span> Internal Management System</div>
     <div class="login-signature">Designed by HHG Reservations Division | Revenue Management Group</div>
   </section>
