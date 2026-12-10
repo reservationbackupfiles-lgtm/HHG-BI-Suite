@@ -1967,7 +1967,7 @@ function pace(){
   calRows+='<tr class="pace-cal-total"><td class="pace-cal-name">Total ('+props.reduce((n,p)=>n+(+p.total_rooms||0),0)+' rooms)</td>'+totalCells+'<td class="pace-cal-period">'+cellValue(totalPeriod.sold,totalPeriod.rooms)+'</td></tr>';
   const calLatest=[...latestByProperty.values()].map(x=>x.snapshot).filter(Boolean).sort().at(-1)||'No Pace upload';
   const calendarHtml='<section class="p pace-cal-card"><div class="pace-cal-title"><div><h3>Daily occupancy & room availability</h3><small>Source: Pace Report · Latest snapshot: '+calLatest+'</small></div></div>'+calToolbar+'<div class="pace-cal-legend"><span><i class="pace-dot past"></i>Past = actual stayed</span><span><i class="pace-dot otb"></i>Today onward = on the books (OTB)</span><span>Group / Total = rooms sold ÷ rooms available</span></div><div class="pace-cal-scroll"><table class="pace-cal-table"><thead><tr><th class="pace-cal-name">Hotel</th>'+dateHead+'<th class="pace-cal-period">Period</th></tr></thead><tbody>'+calRows+'</tbody></table></div></section>';
-  $('#view').innerHTML+ = calendarHtml;
+  $('#view').innerHTML += calendarHtml;
   document.querySelectorAll('[data-pace-cal]').forEach(b=>b.onclick=()=>{
     const key=b.dataset.paceCal,base=today();
     if(key==='past'){S.paceCalFrom=isoAdd(base,-13);S.paceCalTo=base;}
