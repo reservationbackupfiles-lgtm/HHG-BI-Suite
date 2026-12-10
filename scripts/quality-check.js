@@ -42,9 +42,12 @@ check('Inline JavaScript parses', () => {
 check('Importer JavaScript parses', () => new vm.Script(importer, {filename:'importer.js'}));
 check('Rate Management JavaScript parses', () => new vm.Script(rateManagement, {filename:'rate-management.js'}));
 
-check('Date helper uses Philippine local calendar date', () => {
+check('All application date helpers use Philippine local calendar date', () => {
   if (!html.includes("timeZone: 'Asia/Manila'")) {
-    throw new Error('today() must derive its date using Asia/Manila');
+    throw new Error('Main application today() must use Asia/Manila');
+  }
+  if (!rateManagement.includes("timeZone:'Asia/Manila'")) {
+    throw new Error('Rate Management today() must use Asia/Manila');
   }
 });
 
