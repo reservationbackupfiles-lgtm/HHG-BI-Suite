@@ -1201,6 +1201,8 @@ setInterval(()=>{
     S.paceStayMonth=now.slice(0,7);
     S.resBookingMonth=now.slice(0,7);
     S.reportEntryMonth=now.slice(0,7);
+    S.paceAnchorMonth=now.slice(0,7);
+    S.paceOffset=0;
     S.f.year=+now.slice(0,4);
     S.f.month=+now.slice(5,7);
     refreshLiveData({quiet:true,forceRender:true});
@@ -1889,6 +1891,11 @@ function pace(){
   $('#ttl').textContent='Pace';
   const current=today().slice(0,7),selected=selectedCodes();
   const props=S.props.filter(p=>selected.includes(p.code));
+  // Always return the Pace selector to the new current month after calendar-month rollover.
+  if(S.paceAnchorMonth!==current){
+    S.paceAnchorMonth=current;
+    S.paceOffset=0;
+  }
   const offset=Number.isInteger(+S.paceOffset)&&+S.paceOffset>=0&&+S.paceOffset<=4?+S.paceOffset:0;
   S.paceOffset=offset;
   const monthAt=n=>{const a=current.split('-').map(Number),d=new Date(Date.UTC(a[0],a[1]-1+n,1));return d.getUTCFullYear()+'-'+pad(d.getUTCMonth()+1);};
