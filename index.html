@@ -1900,7 +1900,12 @@ function pace(){
   S.paceOffset=offset;
   const monthAt=n=>{const a=current.split('-').map(Number),d=new Date(Date.UTC(a[0],a[1]-1+n,1));return d.getUTCFullYear()+'-'+pad(d.getUTCMonth()+1);};
   const stay=monthAt(offset),parts=stay.split('-').map(Number),sy=parts[0],sm=parts[1],days=dim(sy,sm);
-  const periods=Array.from({length:5},(_,i)=>{const m=monthAt(i),label=i===0?'This month':(i*30)+' days';return '<button type="button" class="tab '+(i===offset?'on':'')+'" data-pace-offset="'+i+'">'+label+' · '+MN[+m.slice(5)-1]+'</button>';}).join('');
+  const periods=Array.from({length:5},(_,i)=>{
+    const m=monthAt(i),mp=m.split('-').map(Number);
+    const label=i===0?'This month':i===1?'Next month':'In '+i+' months';
+    const monthLabel=MN[mp[1]-1]+' '+mp[0];
+    return '<button type="button" class="tab '+(i===offset?'on':'')+'" data-pace-offset="'+i+'" aria-pressed="'+(i===offset)+'">'+label+' · '+monthLabel+'</button>';
+  }).join('');
   const controls='<div class="bar pace-toolbar">'+sharedPropertyFilter()+'<div class="pace-periods" role="group" aria-label="Pace stay month">'+periods+'</div></div>';
   const monthRows=S.adrPace.filter(r=>selected.includes(r.property)&&r.year_no===sy&&r.month_no===sm);
   const allSnapshotDates=[...new Set(monthRows.map(r=>r.snapshot_date))].sort();
