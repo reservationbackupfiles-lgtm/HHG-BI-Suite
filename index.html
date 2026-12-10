@@ -1871,7 +1871,12 @@ function pace(){
   const periods=Array.from({length:5},(_,i)=>{const m=monthAt(i),label=i===0?'This month':(i*30)+' days';return '<button type="button" class="tab '+(i===offset?'on':'')+'" data-pace-offset="'+i+'">'+label+' · '+MN[+m.slice(5)-1]+'</button>';}).join('');
   const controls='<div class="bar pace-toolbar">'+sharedPropertyFilter()+'<div class="pace-periods" role="group" aria-label="Pace stay month">'+periods+'</div></div>';
   const monthRows=S.adrPace.filter(r=>selected.includes(r.property)&&r.year_no===sy&&r.month_no===sm);
-  const snapshots=[...new Set(monthRows.map(r=>r.snapshot_date))].sort();
+  const allSnapshotDates=[...new Set(monthRows.map(r=>r.snapshot_date))].sort();
+  const todayDate=today(),todayParts=todayDate.split('-').map(Number);
+  const firstOfMonth=todayDate.slice(0,8)+'01';
+  const twoWeeksAgo=new Date(Date.UTC(todayParts[0],todayParts[1]-1,todayParts[2]-13)).toISOString().slice(0,10);
+  const displayFrom=twoWeeksAgo>firstOfMonth?twoWeeksAgo:firstOfMonth;
+  const snapshots=Array.from({length:Math.max(0,Math.floor((Date.parse(todayDate+'T00:00:00Z')-Date.parse(displayFrom+'T00:00:00Z'))/86400000)+1)},(_,i)=>new Date(Date.parse(displayFrom+'T00:00:00Z')+i*86400000).toISOString().slice(0,10));
   const fmt=n=>Number(n||0).toLocaleString('en-PH');
   const pct=n=>Number.isFinite(n)?(n*100).toFixed(1)+'%':'–';
   const sign=n=>n>0?'+':n<0?'−':'';
@@ -1886,8 +1891,8 @@ function pace(){
     const available=(+p.total_rooms||0)*days;
     byProp.set(p.code,{rows,byDate,current:currentRow,changes,available});
   });
-  const latestUpload=snapshots.at(-1)||null;
-  const missing=props.filter(p=>!byProp.get(p.code).current).length;
+  const latestUpload=allSnapshotDates.at(-1)||null;
+  const missing=props.filter(p=>!byProp.get(p.code).rows.some(r=>r.snapshot_date===latestUpload)).length;
   const latestTotal=props.reduce((n,p)=>n+(byProp.get(p.code).current?.rooms_sold||0),0);
   const capacity=props.reduce((n,p)=>n+byProp.get(p.code).available,0);
   const comparable=props.filter(p=>byProp.get(p.code).current&&byProp.get(p.code).rows.length>1);
@@ -1923,10 +1928,10 @@ function pace(){
     '<div class="c"><small>Room nights on the books</small><b>'+(monthRows.length?fmt(latestTotal):'–')+'</b><i>latest upload: '+latestText+'</i></div>'+
     '<div class="c"><small>Occupancy for the month</small><b>'+(monthRows.length?pct(capacity?latestTotal/capacity:NaN):'–')+'</b><i>of '+fmt(capacity)+' room nights</i></div>'+
     '<div class="c"><small>Added since the previous upload</small><b class="'+(added>=0?'up':'dn')+'">'+(comparable.length?sign(added)+fmt(Math.abs(added)):'–')+'</b><i>'+(comparable.length?fmt(prior)+' before (comparable properties)':'Need at least two snapshots')+'</i></div>'+
-    '<div class="c"><small>Missing uploads</small><b class="'+(missing?'dn':'')+'">'+missing+'</b><i>'+(missing?'No file for '+props.filter(p=>!byProp.get(p.code).current).map(p=>p.code).join(', '):'All selected properties have a snapshot')+'</i></div></div>'+
+    '<div class="c"><small>Missing uploads</small><b class="'+(missing?'dn':'')+'">'+missing+'</b><i>'+(missing?'Missing latest upload: '+props.filter(p=>!byProp.get(p.code).rows.some(r=>r.snapshot_date===latestUpload)).map(p=>p.code).join(', '):'All selected properties have a snapshot')+'</i></div></div>'+
     '<div class="p"><h3>Room nights on the books for '+reportMonthLabel(stay)+', by upload day</h3>'+
     (monthRows.length?'<div class="daygrid-scroll"><table class="dm">'+head+'<tbody>'+body+'</tbody></table></div>'+
-    '<p class="note">Pace is based on the Accommodations Booked values in each uploaded ADR report. Each column is an upload date; values show total booked room nights and percentage of monthly room-night capacity. The bottom row shows the net increase or decrease since the previous upload. Green = increase; red = decrease. Missing uploads are not treated as zero.</p>':
+    '<p class="note">Pace is based on the Accommodations Booked values in each uploaded ADR report. This table displays the latest 14 calendar days of the current upload month (or from the 1st if the month has fewer than 14 days). Each column is an upload date; values show total booked room nights and percentage of monthly room-night capacity. The bottom row shows the net increase or decrease since the previous available upload. Green = increase; red = decrease. A blank/no upload means no ADR file was recorded for that property and date.</p>':
     '<p class="note">No ADR History snapshots are available for '+reportMonthLabel(stay)+'. Upload the ADR report daily for each property to build the pace history.</p>')+'</div>';
   document.querySelectorAll('[data-pace-offset]').forEach(b=>b.onclick=()=>{S.paceOffset=+b.dataset.paceOffset;pace();});
 }
