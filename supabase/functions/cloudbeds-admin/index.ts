@@ -38,7 +38,7 @@ async function fetchHotels(apiKey: string) {
   const all: any[] = [];
   const pageSize = 50;
   for (let pageNumber = 1; pageNumber <= 20; pageNumber++) {
-    const url = new URL(CLOUD_BEDS_BASE + "/getHotels");
+    const url = new URL(CLOUDBEDS_BASE + "/getHotels");
     url.searchParams.set("pageNumber", String(pageNumber));
     url.searchParams.set("pageSize", String(pageSize));
     const response = await fetch(url, {
