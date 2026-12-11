@@ -1953,8 +1953,10 @@ function api(){
       <p class="note">Supabase backend readiness can be checked using your existing HHG BI Suite admin login. This does not connect to Cloudbeds or import data.</p>
       <button class="btn" id="cbBackendCheck" type="button">Check Supabase backend</button>
       <button class="btn" id="cbTestJBH" type="button">Test JBH Cloudbeds API</button>
+      <button class="btn" id="cbPreviewJBHReservations" type="button">Preview JBH Reservations · Read-only</button>
       <p id="cbBackendResult" class="note" role="status" aria-live="polite">Not tested in this session.</p>
       <pre id="cbJbhTestResult" aria-live="polite">JBH API test not run.</pre>
+      <pre id="cbJbhReservationsResult" aria-live="polite">JBH reservations preview not run.</pre>
       <p class="note">Cloudbeds credentials belong only in Supabase Edge Function secrets. Use CLOUDBEDS_GROUP_API_KEY for an authorized group key, or CLOUDBEDS_PROPERTY_API_KEY_<HHG property database ID> for a property-level key. The existing CLOUDBEDS_JBH_API_KEY remains supported for the initial JBH setup. Never paste API keys into this website.</p>
     </section>
     <section class="p">
@@ -1969,6 +1971,34 @@ function api(){
       <button class="btn" disabled type="button">Sync now · Not available yet</button>
     </section>`;
   $('#cbBackendCheck').onclick=checkCloudbedsBackend;
+  $('#cbPreviewJBHReservations').onclick=async()=>{
+    const button=$('#cbPreviewJBHReservations'), output=$('#cbJbhReservationsResult');
+    const jbh=(S.props||[]).find(p=>String(p.code||'').toUpperCase()==='JBH');
+    if(!jbh){toast('JBH property is not available in the HHG property list.','error');return;}
+    button.disabled=true;button.textContent='Reading JBH reservations…';
+    output.textContent='Requesting a maximum of five recent JBH reservation records from Cloudbeds. Guest details are excluded; no HHG data will be written.';
+    try{
+      const result=await cloudbedsAdminRequest({action:'preview_reservations',hhg_property_id:Number(jbh.id)});
+      if(!result?.ok)throw Error(result?.error||'Reservations preview did not pass.');
+      const preview=result.preview||{};
+      output.textContent=[
+        'Cloudbeds reservations endpoint responded successfully.',
+        'Property: '+result.property+' · Cloudbeds ID '+result.cloudbeds_property_id,
+        'Credential type: '+result.credential_type,
+        'Records returned on preview page: '+preview.records_in_preview_page,
+        'Total reported by Cloudbeds: '+preview.total_records_reported,
+        'Response data shape: '+preview.data_shape,
+        'Status counts on preview page: '+JSON.stringify(preview.status_counts_on_preview_page||{}),
+        'First record field names: '+(preview.first_record_field_names||[]).join(', '),
+        '',
+        'Read-only preview only. Guest details were not requested. No HHG database records were changed.'
+      ].join('\n');
+      toast('JBH reservations read-only preview passed.');
+    }catch(e){
+      output.textContent='JBH reservations preview failed: '+(e?.message||String(e));
+      toast('JBH reservations preview failed. See details on the page.','error',7000);
+    }finally{button.disabled=false;button.textContent='Preview JBH Reservations · Read-only';}
+  };
   $('#cbTestJBH').onclick=async()=>{
     const button=$('#cbTestJBH'), output=$('#cbJbhTestResult');
     button.disabled=true;button.textContent='Testing JBH API…';
