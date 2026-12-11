@@ -1888,10 +1888,11 @@ function renderCloudbedsMappings(mappings){
       <td>${escapeHtml(code)}</td>
       <td><input type="text" data-cb-id="${escapeHtml(id)}" value="${escapeHtml(m?.cloudbeds_property_id||'')}" placeholder="Enter Cloudbeds property ID" aria-label="Cloudbeds property ID for ${escapeHtml(p.name||code)}" style="width:100%;min-width:150px;padding:8px;border:1px solid var(--line);border-radius:6px"></td>
       <td><span class="${status==='verified'?'up':'mu'}">${escapeHtml(status)}</span><div class="note">${escapeHtml(note)}</div></td>
-      <td><button class="btn" type="button" data-cb-save="${escapeHtml(id)}">Save</button> <button class="btn" type="button" data-cb-clear="${escapeHtml(id)}">Clear</button></td>
+      <td><button class="btn" type="button" data-cb-save="${escapeHtml(id)}">Save</button> <button class="btn" type="button" data-cb-verify="${escapeHtml(id)}" ${m?.cloudbeds_property_id?'':'disabled'}>Verify</button> <button class="btn" type="button" data-cb-clear="${escapeHtml(id)}">Clear</button></td>
     </tr>`;
   }).join('');
   host.querySelectorAll('[data-cb-save]').forEach(button=>button.onclick=()=>saveCloudbedsMapping(button.dataset.cbSave,false));
+  host.querySelectorAll('[data-cb-verify]').forEach(button=>button.onclick=()=>verifyCloudbedsMapping(button.dataset.cbVerify));
   host.querySelectorAll('[data-cb-clear]').forEach(button=>button.onclick=()=>saveCloudbedsMapping(button.dataset.cbClear,true));
 }
 async function saveCloudbedsMapping(propertyId,clear){
@@ -1919,6 +1920,25 @@ async function saveCloudbedsMapping(propertyId,clear){
     toast('Could not save mapping: '+(e?.message||String(e)),'error',6000);
   }finally{buttons.forEach(b=>b.disabled=false);}
 }
+async function verifyCloudbedsMapping(propertyId){
+  const button=document.querySelector('[data-cb-verify="'+CSS.escape(String(propertyId))+'"]');
+  if(!button)return;
+  button.disabled=true;button.textContent='Verifying…';
+  try{
+    const result=await cloudbedsAdminRequest({action:'verify_mapping',hhg_property_id:Number(propertyId)});
+    if(!result?.ok||!result?.verified)throw Error(result?.error||'Property verification failed.');
+    toast('Cloudbeds property verified: '+(result.mapping?.cloudbeds_property_name||result.mapping?.cloudbeds_property_id));
+    const status=await cloudbedsAdminRequest({action:'status'});
+    renderCloudbedsMappings(status.mappings||[]);
+    const output=$('#cbBackendResult');
+    if(output)output.textContent='Backend connected · Admin access verified · API credentials '+(status.cloudbeds_credentials_configured?'configured':'not configured')+' · Verified property mappings '+(status.mappings||[]).filter(p=>p.mapping_status==='verified').length+' · Production sync disabled.';
+  }catch(e){
+    toast('Verification failed: '+(e?.message||String(e)),'error',7000);
+  }finally{
+    const current=document.querySelector('[data-cb-verify="'+CSS.escape(String(propertyId))+'"]');
+    if(current){current.disabled=false;current.textContent='Verify';}
+  }
+}
 function api(){
   $('#ttl').textContent='Cloudbeds API Integration';
   if(S.role!=='admin') return empty('Admins only.');
@@ -1935,11 +1955,11 @@ function api(){
       <button class="btn" id="cbTestJBH" type="button">Test JBH Cloudbeds API</button>
       <p id="cbBackendResult" class="note" role="status" aria-live="polite">Not tested in this session.</p>
       <pre id="cbJbhTestResult" aria-live="polite">JBH API test not run.</pre>
-      <p class="note">Cloudbeds credentials belong only in Supabase Edge Function secrets. Never paste API keys into this website.</p>
+      <p class="note">Cloudbeds credentials belong only in Supabase Edge Function secrets. Use CLOUDBEDS_GROUP_API_KEY for an authorized group key, or CLOUDBEDS_PROPERTY_API_KEY_<HHG property database ID> for a property-level key. The existing CLOUDBEDS_JBH_API_KEY remains supported for the initial JBH setup. Never paste API keys into this website.</p>
     </section>
     <section class="p">
       <h3>HHG property mapping</h3>
-      <p class="note">Enter a Cloudbeds property ID only after confirming it from Cloudbeds. Saving records it as <b>pending</b>; it does not mark it verified. The ID must be checked against Cloudbeds API property data before synchronization.</p>
+      <p class="note">Enter a Cloudbeds property ID only after confirming it from Cloudbeds. Saving records it as <b>pending</b>. Use Verify to check the saved ID and property name against Cloudbeds. This action is reusable for every current and future HHG property; production synchronization remains disabled.</p>
       <div style="overflow-x:auto"><table><thead><tr><th>Property</th><th>HHG code</th><th>Cloudbeds property ID</th><th>Mapping status</th><th>Actions</th></tr></thead><tbody id="cbMappingRows">${properties.map(p=>'<tr>'+p.map(v=>'<td>'+escapeHtml(v)+'</td>').join('')+'</tr>').join('')}</tbody></table></div>
       <p class="note">Do not guess IDs. Blank mappings are expected until Cloudbeds API access is available. Clearing a mapping removes only its Cloudbeds link, not the HHG property.</p>
     </section>
