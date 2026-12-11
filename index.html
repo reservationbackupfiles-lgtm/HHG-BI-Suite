@@ -470,6 +470,18 @@ aside{background:linear-gradient(180deg,#063D32 0%,#052F28 100%);color:#E7EFEA;p
 .nav:hover{background:rgba(255,255,255,.08);color:#fff}
 .nav.on{background:#075B46;border-color:rgba(214,173,98,.32);color:#fff;box-shadow:inset 3px 0 0 var(--hhg-gold)}
 .nav.on .nav-mark{color:#F1D49C}
+.nav-group{width:100%}
+.nav-group-toggle{cursor:pointer}
+.nav-group-label{flex:1}
+.nav-chevron{margin-left:auto;font-size:17px;line-height:1;transition:transform .18s ease;color:#D6AD62}
+.nav-group-toggle[aria-expanded="false"] .nav-chevron{transform:rotate(-90deg)}
+.nav-submenu{display:grid;grid-template-rows:1fr;transition:grid-template-rows .2s ease;overflow:hidden;padding-left:18px}
+.nav-submenu[hidden]{display:none}
+.nav-subitem{min-height:38px;padding:8px 12px 8px 31px;font-size:12px;color:#C5D8CE}
+.nav-subitem::before{content:"";width:5px;height:5px;border-radius:50%;background:#78988A;position:absolute;margin-left:-15px;margin-top:5px}
+.nav-subitem.on{background:rgba(7,91,70,.72);box-shadow:inset 2px 0 0 var(--hhg-gold);color:#fff}
+.nav-subitem.on::before{background:var(--hhg-gold)}
+
 .who{border-top:1px solid rgba(255,255,255,.12);padding:16px 10px 0;margin-top:auto;color:#D6E4DC}
 .who a{color:var(--hhg-gold);font-weight:700}
 main{padding:0 34px 36px;min-width:0}
@@ -926,8 +938,15 @@ th{font-size:10.5px}
   <button class="nav" data-v="cancel"><span class="nav-mark">↘</span>Cancellations</button>
   <button class="nav" data-v="rates" id="navRates" hidden><span class="nav-mark">₱</span>Rate Management</button>
   <button class="nav" data-v="recon" id="navRecon" hidden><span class="nav-mark">◫</span>Revenue Monitoring</button>
-  <button class="nav" data-v="reports"><span class="nav-mark">▧</span>Reports</button>
-  <button class="nav" data-v="managementReport"><span class="nav-mark">▤</span>Management Report</button>
+  <div class="nav-group" id="reportsNavGroup">
+    <button class="nav nav-group-toggle" type="button" id="reportsNavToggle" aria-expanded="true" aria-controls="reportsSubnav">
+      <span class="nav-mark">▧</span><span class="nav-group-label">Reports</span><span class="nav-chevron" aria-hidden="true">⌄</span>
+    </button>
+    <div class="nav-submenu" id="reportsSubnav">
+      <button class="nav nav-subitem" data-v="reports"><span>Reports</span></button>
+      <button class="nav nav-subitem" data-v="managementReport"><span>Management Report</span></button>
+    </div>
+  </div>
 
   <button class="nav" data-v="admin" id="navAdmin" hidden><span class="nav-mark">⇧</span>Upload &amp; Logs</button>
   <button class="nav" data-v="users" id="navUsers" hidden><span class="nav-mark">♙</span>Users</button>
@@ -1861,11 +1880,25 @@ function show(v){
   }
   if (!V[v]) return;
   S.view = v; charts.forEach(c=>c.destroy()); charts = [];
-  document.querySelectorAll('.nav').forEach(b => b.classList.toggle('on', b.dataset.v===v));
+  document.querySelectorAll('.nav[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v===v));
+  const inReportsGroup=(v==='reports'||v==='managementReport');
+  if(inReportsGroup&&reportsNavToggle){
+    reportsNavToggle.setAttribute('aria-expanded','true');
+    $('#reportsSubnav').hidden=false;
+    reportsNavToggle.classList.add('on');
+  }else if(reportsNavToggle){reportsNavToggle.classList.remove('on');}
   V[v]();
   if (S.dd && v!=='admin' && v!=='users') $('#view').insertAdjacentHTML('beforeend', ddPop());
 }
-document.querySelectorAll('.nav').forEach(b => b.onclick = () => show(b.dataset.v));
+document.querySelectorAll('.nav[data-v]').forEach(b => b.onclick = () => show(b.dataset.v));
+const reportsNavToggle=$('#reportsNavToggle');
+if(reportsNavToggle){
+  reportsNavToggle.onclick=()=>{
+    const expanded=reportsNavToggle.getAttribute('aria-expanded')==='true';
+    reportsNavToggle.setAttribute('aria-expanded',String(!expanded));
+    $('#reportsSubnav').hidden=expanded;
+  };
+}
 const empty = m => { $('#view').innerHTML = `<p class="mu">${m}</p>`; };
 const opts = (a,v) => a.map(([k,t])=>`<option value="${k}"${String(k)===String(v)?' selected':''}>${t}</option>`).join('');
 const sel = (id,l,a,v) => `<div><label for="${id}">${l}</label><select id="${id}">${opts(a,v)}</select></div>`;
