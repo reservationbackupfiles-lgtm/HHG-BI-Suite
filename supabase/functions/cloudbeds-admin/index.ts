@@ -177,6 +177,13 @@ Deno.serve(async (req: Request) => {
     if (mappingError) return json({ stage: "mapping_lookup", error: "Unable to load saved mapping.", details: mappingError.message, code: mappingError.code }, 500);
     if (!mapping?.cloudbeds_property_id) return json({ stage: "mapping_validation", error: "Save a Cloudbeds Property ID before verification." }, 400);
 
+    // A re-check must never leave a stale verified status behind after a failed validation.
+    const { error: resetError } = await adminClient.from("cloudbeds_property_map").update({
+      mapping_status: "pending", verified_at: null, verified_by: null,
+      updated_at: new Date().toISOString(),
+    }).eq("hhg_property_id", propertyId);
+    if (resetError) return json({ stage: "mapping_reset", error: "Unable to reset mapping before verification.", details: resetError.message, code: resetError.code }, 500);
+
     const candidates = credentialCandidates(propertyId, String(property.name || ""));
     if (!candidates.length) return json({
       stage: "cloudbeds_credentials",
