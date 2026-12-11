@@ -209,6 +209,24 @@ Deno.serve(async (req: Request) => {
       const status = String(record?.status ?? record?.reservationStatus ?? "unknown").toLowerCase(); statusCounts[status] = (statusCounts[status] ?? 0) + 1;
       if (record && typeof record === "object" && !Array.isArray(record)) for (const [key, value] of Object.entries(record)) { const type = value === null ? "null" : Array.isArray(value) ? "array" : typeof value; fieldTypes[key] ??= {}; fieldTypes[key][type] = (fieldTypes[key][type] ?? 0) + 1; }
     }
+    const fieldNames = Object.keys(fieldTypes).sort();
+    const normalizeStatus = (value: unknown) => {
+      const status = String(value ?? "unknown").trim().toLowerCase().replace(/[\s-]+/g, "_");
+      const aliases: Record<string, string> = {
+        canceled: "cancelled",
+        cancelled: "cancelled",
+        confirmed: "confirmed",
+        "checked_in": "checked_in",
+        "checked_out": "checked_out",
+        "no_show": "no_show",
+      };
+      return aliases[status] || status || "unknown";
+    };
+    const asNumberOrNull = (value: unknown) => {
+      if (value === null || value === undefined || value === "") return null;
+      const number = Number(value);
+      return Number.isFinite(number) ? number : null;
+    };
     const detailSamples: any[] = [];
     const detailErrors: string[] = [];
     const detailCandidates = records.filter((record: any) => record?.reservationID).slice(0, 3);
@@ -285,24 +303,6 @@ Deno.serve(async (req: Request) => {
         rateDetailsSummary = { attempted: true, success: false, error: error instanceof Error ? error.message : "Rate-details request failed." };
       }
     }
-    const fieldNames = Object.keys(fieldTypes).sort();
-    const normalizeStatus = (value: unknown) => {
-      const status = String(value ?? "unknown").trim().toLowerCase().replace(/[\s-]+/g, "_");
-      const aliases: Record<string, string> = {
-        canceled: "cancelled",
-        cancelled: "cancelled",
-        confirmed: "confirmed",
-        "checked_in": "checked_in",
-        "checked_out": "checked_out",
-        "no_show": "no_show",
-      };
-      return aliases[status] || status || "unknown";
-    };
-    const asNumberOrNull = (value: unknown) => {
-      if (value === null || value === undefined || value === "") return null;
-      const number = Number(value);
-      return Number.isFinite(number) ? number : null;
-    };
     const safeSample = records.slice(0, 10).map((record: any) => {
       const reservationId = String(record?.reservationID ?? "");
       return {
