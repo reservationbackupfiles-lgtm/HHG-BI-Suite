@@ -1976,7 +1976,7 @@ function api(){
     const jbh=(S.props||[]).find(p=>String(p.code||'').toUpperCase()==='JBH');
     if(!jbh){toast('JBH property is not available in the HHG property list.','error');return;}
     button.disabled=true;button.textContent='Reading JBH reservations…';
-    output.textContent='Requesting a maximum of five recent JBH reservation records from Cloudbeds. Guest details are excluded; no HHG data will be written.';
+    output.textContent='Requesting up to 500 recent JBH reservations across five pages. Guest details are excluded; no HHG data will be written.';
     try{
       const result=await cloudbedsAdminRequest({action:'preview_reservations',hhg_property_id:Number(jbh.id)});
       if(!result?.ok)throw Error(result?.error||'Reservations preview did not pass.');
@@ -1985,13 +1985,17 @@ function api(){
         'Cloudbeds reservations endpoint responded successfully.',
         'Property: '+result.property+' · Cloudbeds ID '+result.cloudbeds_property_id,
         'Credential type: '+result.credential_type,
-        'Records returned on preview page: '+preview.records_in_preview_page,
-        'Total reported by Cloudbeds: '+preview.total_records_reported,
-        'Response data shape: '+preview.data_shape,
-        'Status counts on preview page: '+JSON.stringify(preview.status_counts_on_preview_page||{}),
-        'First record field names: '+(preview.first_record_field_names||[]).join(', '),
+        'Pages retrieved: '+preview.pages_fetched+' / '+preview.max_pages,
+        'Records retrieved: '+preview.records_retrieved,
+        'Total reported by Cloudbeds: '+(preview.total_records_reported??'not supplied'),
+        'Estimated records remaining: '+(preview.remaining_records_estimate??'unknown'),
+        'Preview complete: '+(preview.preview_complete?'Yes':'No — additional pages remain'),
+        'Response data shape: '+preview.response_data_shape,
+        'Status counts across preview: '+JSON.stringify(preview.status_counts_across_preview||{}),
+        'Field names: '+(preview.field_names||[]).join(', '),
+        'Field type counts: '+JSON.stringify(preview.field_type_counts||{}),
         '',
-        'Read-only preview only. Guest details were not requested. No HHG database records were changed.'
+        'Read-only paginated preview only. Guest details and custom fields were not requested. No HHG database records were changed.'
       ].join('\n');
       toast('JBH reservations read-only preview passed.');
     }catch(e){
