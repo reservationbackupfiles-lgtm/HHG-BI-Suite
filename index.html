@@ -1932,7 +1932,9 @@ function api(){
       <h3>Cloudbeds API integration</h3>
       <p class="note">Supabase backend readiness can be checked using your existing HHG BI Suite admin login. This does not connect to Cloudbeds or import data.</p>
       <button class="btn" id="cbBackendCheck" type="button">Check Supabase backend</button>
+      <button class="btn" id="cbTestJBH" type="button">Test JBH Cloudbeds API</button>
       <p id="cbBackendResult" class="note" role="status" aria-live="polite">Not tested in this session.</p>
+      <pre id="cbJbhTestResult" aria-live="polite">JBH API test not run.</pre>
       <p class="note">Cloudbeds credentials belong only in Supabase Edge Function secrets. Never paste API keys into this website.</p>
     </section>
     <section class="p">
@@ -1947,6 +1949,30 @@ function api(){
       <button class="btn" disabled type="button">Sync now · Not available yet</button>
     </section>`;
   $('#cbBackendCheck').onclick=checkCloudbedsBackend;
+  $('#cbTestJBH').onclick=async()=>{
+    const button=$('#cbTestJBH'), output=$('#cbJbhTestResult');
+    button.disabled=true;button.textContent='Testing JBH API…';
+    output.textContent='Sending a read-only test request to Cloudbeds…';
+    try{
+      const result=await cloudbedsAdminRequest({action:'test_jbh'});
+      if(!result?.ok)throw Error(result?.error||'Cloudbeds API test did not pass.');
+      const data=result.cloudbeds_data;
+      const properties=Array.isArray(data?.data)?data.data:Array.isArray(data?.hotels)?data.hotels:Array.isArray(data)?data:[];
+      output.textContent=[
+        'Cloudbeds API request successful.',
+        'HTTP status: '+result.cloudbeds_status,
+        'Returned property records: '+properties.length,
+        properties.length?'Properties returned:':'',
+        ...properties.slice(0,20).map(p=>'- '+(p.propertyName||p.name||p.hotelName||'Unnamed property')+' · ID '+(p.propertyID||p.id||'not supplied')),
+        '',
+        'No HHG database records were changed.'
+      ].filter(Boolean).join('\n');
+      toast('JBH Cloudbeds API connection test passed.');
+    }catch(e){
+      output.textContent='JBH API test failed: '+(e?.message||String(e));
+      toast('JBH Cloudbeds API test failed. See details on the page.','error',6000);
+    }finally{button.disabled=false;button.textContent='Test JBH Cloudbeds API';}
+  };
   checkCloudbedsBackend();
 }
 
