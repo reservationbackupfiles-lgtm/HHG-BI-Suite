@@ -2751,7 +2751,7 @@ async function admin(){
     <button class="btn" id="up">Upload selected files</button></section>
     <section class="summary-card"><h3>Today's summary</h3><div id="summary" class="admin-summary"><div class="c"><small>Properties updated</small><b>—</b><i>Loading</i></div><div class="c"><small>Files received</small><b>—</b><i>Loading</i></div></div><p class="note" id="waiting"></p><pre id="log">Ready.</pre></section></div>
     <section class="log-card"><div class="log-filter"><div class="date-filter"><label for="ld">Log date</label><input id="ld" type="date" value="${S.logDate}"></div></div><h3>Upload log</h3><div id="logbox"><p class="mu">Loading logs…</p></div><p class="note">Every upload is recorded with date, time, user, property, report, rows and result.</p></section>
-    <section class="users-card"><h3>Users and access</h3><div id="userbox"><p class="mu">Manage users in the Users tab.</p></div></section>`;
+`;
   $('#fAll').onchange = showSelectedFiles;
   $('#up').onclick = async () => {
     const files=[...$('#fAll').files];
@@ -2762,7 +2762,6 @@ async function admin(){
   };
   $('#ld').onchange = e => { S.logDate = e.target.value || today(); S.logPage = 1; loadLog(); };
   await loadLog();
-  await loadAdminUsers();
 }
 async function loadLog(){
   const d=S.logDate,{data,error}=await sb.from('upload_log').select('*').gte('created_at',d+'T00:00:00+08:00').lt('created_at',addDay(d)+'T00:00:00+08:00').order('created_at',{ascending:false});
@@ -2947,12 +2946,29 @@ async function users(){
     const active=u.active!==false, self=u.id===S.user.id;
     const fullName=[u.first_name,u.last_name].filter(Boolean).join(' ')||'Name not set';
     const empId=u.employee_id||'—';
+    const roleControl=self?'<span>Admin</span>':`<select class="user-role" data-user-id="${u.id}"><option value="admin" ${(u.role||'viewer')==='admin'?'selected':''}>Admin</option><option value="viewer" ${(u.role||'viewer')==='viewer'?'selected':''}>Viewer</option></select>`;
     const actions=`<div class="user-actions"><button type="button" class="btn user-action-btn user-edit" data-user-id="${u.id}">Edit</button>${self?'<span class="mu">Current user</span>':`<button type="button" class="btn user-action-btn user-access ${active?'user-deactivate':'user-activate'}" data-user-id="${u.id}" data-active="${active}" data-email="${encodeURIComponent(fullName)}">${active?'Deactivate':'Reactivate'}</button>`}</div>`;
-    return [fullName,empId,u.role||'viewer',active?`<span class="status-ok">Active</span>`:`<span class="status-error">Deactivated</span>`,actions];
+    return [fullName,empId,roleControl,active?`<span class="status-ok">Active</span>`:`<span class="status-error">Deactivated</span>`,actions];
   });
-  $('#view').innerHTML=`<div class="p users-card"><h3>Users and access</h3><p class="note">Employee name is shown instead of email. Accounts with a Company ID use that ID as their account label. Email remains the login credential for now.</p><div class="user-table-wrap">${rows.length?tbl(['Employee name','Company ID','Role','Status','Action'],rows):'<p class="mu">No profiles found.</p>'}</div><p class="note">Deactivation preserves the account and its records but blocks future sign-ins. Reactivation restores access.</p><div class="user-edit-modal" id="userEditModal" hidden><div class="user-edit-backdrop" data-close-user-edit></div><section class="user-edit-card" role="dialog" aria-modal="true" aria-labelledby="userEditTitle"><div class="user-edit-head"><h3 id="userEditTitle">Edit employee details</h3><button type="button" class="user-edit-x" id="closeUserEdit" aria-label="Close">×</button></div><div class="user-edit-fields"><input type="hidden" id="editUserId"><div><label for="editUserFirst">First name</label><input id="editUserFirst" maxlength="80" placeholder="First name"></div><div><label for="editUserLast">Last name</label><input id="editUserLast" maxlength="80" placeholder="Last name"></div><div style="grid-column:1/-1"><label for="editUserEmployeeId">Company ID</label><input id="editUserEmployeeId" maxlength="40" placeholder="e.g. EP000546"></div><p id="editUserMessage" class="note"></p><div class="user-edit-actions"><button type="button" class="btn user-action-btn user-edit-cancel" id="cancelUserEdit">Cancel</button><button type="button" class="btn user-action-btn" id="saveUserProfile">Save changes</button></div></div></section></div></div>`;
+  $('#view').innerHTML=`<div class="p users-card"><h3>Users and access</h3><p class="note">Create employee accounts, assign roles, update employee names and Company IDs, and manage account access. Email remains the login credential for now.</p><div class="user-create"><h4>Add account</h4><div class="user-create-fields"><div><label for="newUserEmail">Email</label><input id="newUserEmail" type="email" placeholder="name@company.com" required></div><div><label for="newUserPassword">Temporary password</label><input id="newUserPassword" type="password" minlength="8" placeholder="At least 8 characters" required></div><div><label for="newUserRole">Role</label><select id="newUserRole"><option value="viewer">Viewer</option><option value="admin">Admin</option></select></div><button type="button" class="btn" id="createUser">Create account</button></div><p class="note">Creates the account and emails the temporary login credentials. Temporary password expires after 24 hours. User must change it at first login. Never put service-role or email-provider keys in this website.</p><p id="userActionMsg" class="note"></p></div><div class="user-table-wrap">${rows.length?tbl(['Email','Role','Action'],rows):'<p class="mu">No profiles found.</p>'}</div><div class="user-table-wrap">${rows.length?tbl(['Employee name','Company ID','Role','Status','Action'],rows):'<p class="mu">No profiles found.</p>'}</div><p class="note">Deactivation preserves the account and its records but blocks future sign-ins. Reactivation restores access.</p><div class="user-edit-modal" id="userEditModal" hidden><div class="user-edit-backdrop" data-close-user-edit></div><section class="user-edit-card" role="dialog" aria-modal="true" aria-labelledby="userEditTitle"><div class="user-edit-head"><h3 id="userEditTitle">Edit employee details</h3><button type="button" class="user-edit-x" id="closeUserEdit" aria-label="Close">×</button></div><div class="user-edit-fields"><input type="hidden" id="editUserId"><div><label for="editUserFirst">First name</label><input id="editUserFirst" maxlength="80" placeholder="First name"></div><div><label for="editUserLast">Last name</label><input id="editUserLast" maxlength="80" placeholder="Last name"></div><div style="grid-column:1/-1"><label for="editUserEmployeeId">Company ID</label><input id="editUserEmployeeId" maxlength="40" placeholder="e.g. EP000546"></div><p id="editUserMessage" class="note"></p><div class="user-edit-actions"><button type="button" class="btn user-action-btn user-edit-cancel" id="cancelUserEdit">Cancel</button><button type="button" class="btn user-action-btn" id="saveUserProfile">Save changes</button></div></div></section></div></div>`;
   const view=$('#view');
-  view.querySelectorAll('.user-access').forEach(btn=>btn.onclick=async()=>{
+  view.querySelectorAll('.user-role').forEach(sel=>sel.onchange=async()=>{
+    const id=sel.dataset.userId,role=sel.value;
+    if(!confirm('Change this employee role to '+role+'?')){await users();return;}
+    sel.disabled=true;
+    const {error}=await sb.functions.invoke('admin-create-user',{body:{action:'update-role',user_id:id,role}});
+    if(error){toast('Could not update role: '+error.message,'error');await users();return;}
+    toast('User role updated.');await users();
+  });
+  $('#createUser').onclick=async()=>{
+    const email=$('#newUserEmail').value.trim().toLowerCase(),password=$('#newUserPassword').value,role=$('#newUserRole').value,msg=$('#userActionMsg');
+    if(!email||password.length<8){msg.textContent='Enter a valid email and a password with at least 8 characters.';toast('Enter a valid email and a password with at least 8 characters.','error');return;}
+    const btn=$('#createUser');btn.disabled=true;btn.textContent='Creating…';msg.textContent='';
+    const {error}=await sb.functions.invoke('admin-create-user',{body:{email,password,role}});
+    if(error){msg.textContent='Account creation failed: '+error.message;toast('Account creation failed: '+error.message,'error');btn.disabled=false;btn.textContent='Create account';return;}
+    msg.textContent='Account created and invitation email sent. Temporary password expires in 24 hours; user must change it at first login.';toast('Account created and invitation email sent.');$('#newUserEmail').value='';$('#newUserPassword').value='';await users();
+  };
+    view.querySelectorAll('.user-access').forEach(btn=>btn.onclick=async()=>{
     const id=btn.dataset.userId,active=btn.dataset.active==='true',name=decodeURIComponent(btn.dataset.email||'this employee');
     if(!confirm(`${active?'Deactivate':'Reactivate'} ${name}? ${active?'They will no longer be able to sign in. Their account and records will be retained.':'Their access will be restored.'}`))return;
     btn.disabled=true;btn.textContent=active?'Deactivating…':'Reactivating…';
