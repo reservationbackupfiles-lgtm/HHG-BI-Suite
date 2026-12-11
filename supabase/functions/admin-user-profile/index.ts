@@ -24,13 +24,15 @@ Deno.serve(async (req: Request) => {
   const { data: actor, error: actorError } = await admin.from("profiles").select("role,active").eq("id", authData.user.id).maybeSingle();
   if (actorError) return json({ error: "Unable to verify administrator access." }, 500);
   if (actor?.role !== "admin" || actor.active === false) return json({ error: "Active administrator access required." }, 403);
-  let body: { user_id?: string; first_name?: string; last_name?: string; employee_id?: string };
+  let body: { user_id?: string; first_name?: string; last_name?: string; email?: string; employee_id?: string };
   try { body = await req.json(); } catch { return json({ error: "A JSON request body is required." }, 400); }
   const userId = String(body.user_id ?? "").trim();
   const firstName = String(body.first_name ?? "").trim().replace(/\\s+/g, " ");
   const lastName = String(body.last_name ?? "").trim().replace(/\\s+/g, " ");
   const employeeId = String(body.employee_id ?? "").trim().toUpperCase();
-  if (!userId || !firstName || !lastName || !employeeId) return json({ error: "User ID, first name, last name, and Company ID are required." }, 400);
+  const email = String(body.email ?? "").trim().toLowerCase();
+  if (!userId || !firstName || !lastName || !employeeId || !email) return json({ error: "User ID, first name, last name, email, and Company ID are required." }, 400);
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: "Enter a valid email address." }, 400);
   if (firstName.length > 80 || lastName.length > 80 || employeeId.length > 40) return json({ error: "One or more fields exceed the allowed length." }, 400);
   const { data: target, error: targetError } = await admin.from("profiles").select("id").eq("id", userId).maybeSingle();
   if (targetError) return json({ error: "Unable to load the selected profile." }, 500);
@@ -38,7 +40,17 @@ Deno.serve(async (req: Request) => {
   const { data: duplicate, error: duplicateError } = await admin.from("profiles").select("id").ilike("employee_id", employeeId).neq("id", userId).maybeSingle();
   if (duplicateError) return json({ error: "Unable to validate Company ID uniqueness." }, 500);
   if (duplicate) return json({ error: "This Company ID is already assigned to another user." }, 409);
-  const { error } = await admin.from("profiles").update({ first_name: firstName, last_name: lastName, employee_id: employeeId }).eq("id", userId);
-  if (error) return json({ error: "Could not save employee details.", details: error.message }, 500);
-  return json({ ok: true, user_id: userId, first_name: firstName, last_name: lastName, employee_id: employeeId });
+  const { data: targetAuth, error: authLookupError } = await admin.auth.admin.getUserById(userId);
+  if (authLookupError || !targetAuth.user) return json({ error: "Unable to load the employee's authentication account." }, 500);
+  const oldEmail = (targetAuth.user.email || "").toLowerCase();
+  if (oldEmail !== email) {
+    const { data: duplicateEmail, error: emailLookupError } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
+    if (emailLookupError) return json({ error: "Unable to validate email address uniqueness." }, 500);
+    if (duplicateEmail.users.some(u => u.id !== userId && (u.email || "").toLowerCase() === email)) return json({ error: "This email address is already assigned to another account." }, 409);
+    const { error: authUpdateError } = await admin.auth.admin.updateUserById(userId, { email, email_confirm: true });
+    if (authUpdateError) return json({ error: "Could not update authentication email.", details: authUpdateError.message }, 400);
+  }
+  const { error } = await admin.from("profiles").update({ email, first_name: firstName, last_name: lastName, employee_id: employeeId }).eq("id", userId);
+  if (error) return json({ error: "Authentication email was updated, but profile details could not be saved. Contact support.", details: error.message }, 500);
+  return json({ ok: true, user_id: userId, first_name: firstName, last_name: lastName, email, employee_id: employeeId });
 });
