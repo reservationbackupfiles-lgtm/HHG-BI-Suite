@@ -187,12 +187,7 @@ Deno.serve(async (req: Request) => {
     let selected: any = null, lastError = "";
     for (const candidate of candidates) {
       try {
-        const endpoint = new URL(CLOUDBEDS_BASE + "/getHotels");
-        const response = await fetch(endpoint, { headers: { "accept": "application/json", "x-api-key": candidate.key }, signal: AbortSignal.timeout(15000) });
-        const raw = await response.text(); let payload: any;
-        try { payload = raw ? JSON.parse(raw) : null; } catch { throw new Error("Cloudbeds returned a non-JSON response."); }
-        if (!response.ok || payload?.success === false) throw new Error("Cloudbeds credential check failed: " + String(payload?.message || payload?.error || response.status).slice(0, 200));
-        const hotels = extractHotels(payload);
+        const hotels = await fetchHotels(candidate.key);
         const match = hotels.find((hotel: any) => String(hotel?.propertyID ?? hotel?.propertyId ?? hotel?.id ?? "") === String(mapping.cloudbeds_property_id));
         if (match && namesMatch(String(property.name || ""), String(match?.propertyName ?? match?.name ?? match?.hotelName ?? ""))) { selected = candidate; break; }
         lastError = "The credential could not verify the mapped Cloudbeds property.";
