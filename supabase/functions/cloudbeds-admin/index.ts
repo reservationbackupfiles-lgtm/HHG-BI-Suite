@@ -164,87 +164,54 @@ Deno.serve(async (req: Request) => {
   if (body.action === "preview_reservations") {
     const propertyId = Number(body.hhg_property_id);
     if (!Number.isInteger(propertyId) || propertyId <= 0) return json({ stage: "mapping_validation", error: "A valid HHG property ID is required." }, 400);
-
-    const { data: property, error: propertyError } = await adminClient
-      .from("properties").select("id, name").eq("id", propertyId).maybeSingle();
+    const { data: property, error: propertyError } = await adminClient.from("properties").select("id, name").eq("id", propertyId).maybeSingle();
     if (propertyError) return json({ stage: "property_validation", error: "Unable to load HHG property.", details: propertyError.message, code: propertyError.code }, 500);
     if (!property) return json({ stage: "mapping_validation", error: "The selected HHG property does not exist." }, 404);
-
-    const { data: mapping, error: mappingError } = await adminClient
-      .from("cloudbeds_property_map")
-      .select("hhg_property_id, cloudbeds_property_id, mapping_status")
-      .eq("hhg_property_id", propertyId).maybeSingle();
+    const { data: mapping, error: mappingError } = await adminClient.from("cloudbeds_property_map").select("hhg_property_id, cloudbeds_property_id, mapping_status").eq("hhg_property_id", propertyId).maybeSingle();
     if (mappingError) return json({ stage: "mapping_lookup", error: "Unable to load saved property mapping.", details: mappingError.message, code: mappingError.code }, 500);
-    if (!mapping?.cloudbeds_property_id || mapping.mapping_status !== "verified") {
-      return json({ stage: "mapping_validation", error: "Only a verified Cloudbeds property mapping can be previewed." }, 409);
-    }
-
+    if (!mapping?.cloudbeds_property_id || mapping.mapping_status !== "verified") return json({ stage: "mapping_validation", error: "Only a verified Cloudbeds property mapping can be previewed." }, 409);
     const candidates = credentialCandidates(propertyId, String(property.name || ""));
-    if (!candidates.length) return json({
-      stage: "cloudbeds_credentials",
-      error: "No Cloudbeds API key is configured for this property.",
-      details: "Configure an authorized group key or the property-level key for this HHG property.",
-    }, 400);
-
-    let successfulPayload: any = null;
-    let usedCredential = "";
-    let lastError = "";
+    if (!candidates.length) return json({ stage: "cloudbeds_credentials", error: "No Cloudbeds API key is configured for this property." }, 400);
+    const pageSize = 100, maxPages = 5;
+    let selectedCredential = "", lastError = "", pagesFetched = 0, records: any[] = [], totalReported: number | null = null, responseShape = "unrecognized";
     for (const candidate of candidates) {
+      const candidateRecords: any[] = []; let candidatePages = 0, candidateTotal: number | null = null, candidateShape = "unrecognized";
       try {
-        const endpoint = new URL(CLOUDBEDS_BASE + "/getReservations");
-        endpoint.searchParams.set("propertyID", String(mapping.cloudbeds_property_id));
-        endpoint.searchParams.set("pageNumber", "1");
-        endpoint.searchParams.set("pageSize", "5");
-        endpoint.searchParams.set("sortByRecent", "true");
-        endpoint.searchParams.set("includeGuestsDetails", "false");
-        endpoint.searchParams.set("includeCustomFields", "false");
-
-        const response = await fetch(endpoint, {
-          method: "GET",
-          headers: { "accept": "application/json", "x-api-key": candidate.key },
-          signal: AbortSignal.timeout(20000),
-        });
-        const raw = await response.text();
-        let payload: any;
-        try { payload = raw ? JSON.parse(raw) : null; }
-        catch { throw new Error("Cloudbeds returned a non-JSON reservations response."); }
-        if (!response.ok) {
-          const message = payload?.message || payload?.error || "Cloudbeds reservations request failed.";
-          throw new Error("Cloudbeds HTTP " + response.status + ": " + String(message).slice(0, 250));
+        for (let pageNumber = 1; pageNumber <= maxPages; pageNumber++) {
+          const endpoint = new URL(CLOUDBEDS_BASE + "/getReservations");
+          endpoint.searchParams.set("propertyID", String(mapping.cloudbeds_property_id));
+          endpoint.searchParams.set("pageNumber", String(pageNumber));
+          endpoint.searchParams.set("pageSize", String(pageSize));
+          endpoint.searchParams.set("sortByRecent", "true");
+          endpoint.searchParams.set("includeGuestsDetails", "false");
+          endpoint.searchParams.set("includeCustomFields", "false");
+          const response = await fetch(endpoint, { method: "GET", headers: { "accept": "application/json", "x-api-key": candidate.key }, signal: AbortSignal.timeout(20000) });
+          const raw = await response.text(); let payload: any;
+          try { payload = raw ? JSON.parse(raw) : null; } catch { throw new Error("Cloudbeds returned a non-JSON reservations response."); }
+          if (!response.ok) throw new Error("Cloudbeds HTTP " + response.status + ": " + String(payload?.message || payload?.error || "Reservations request failed.").slice(0, 250));
+          if (payload?.success === false) throw new Error(String(payload?.message || payload?.error || "Cloudbeds rejected the request.").slice(0, 250));
+          const pageRecords = extractReservations(payload);
+          if (candidateShape === "unrecognized") candidateShape = Array.isArray(payload?.data) ? "data[]" : Array.isArray(payload?.data?.reservations) ? "data.reservations[]" : Array.isArray(payload?.data?.items) ? "data.items[]" : Array.isArray(payload?.reservations) ? "reservations[]" : Array.isArray(payload?.items) ? "items[]" : "unrecognized";
+          const reported = Number(payload?.total ?? payload?.count ?? payload?.data?.total ?? payload?.data?.count);
+          if (Number.isFinite(reported) && reported >= 0) candidateTotal = reported;
+          candidateRecords.push(...pageRecords); candidatePages = pageNumber;
+          if (pageRecords.length < pageSize) break;
         }
-        if (payload?.success === false) {
-          throw new Error(String(payload?.message || payload?.error || "Cloudbeds rejected the reservations request.").slice(0, 250));
-        }
-        successfulPayload = payload;
-        usedCredential = candidate.source;
-        break;
-      } catch (error) {
-        lastError = error instanceof Error ? error.message : "Cloudbeds reservations request failed.";
-      }
+        selectedCredential = candidate.source; records = candidateRecords; pagesFetched = candidatePages; totalReported = candidateTotal; responseShape = candidateShape; break;
+      } catch (error) { lastError = error instanceof Error ? error.message : "Cloudbeds reservations request failed."; }
     }
-
-    if (!successfulPayload) {
-      const permissionHint = /403|scope|forbidden|unauthorized/i.test(lastError)
-        ? " Confirm that this API key has the read:reservation permission for JBH."
-        : "";
-      return json({
-        ok: false, stage: "cloudbeds_reservations",
-        error: "JBH reservations could not be retrieved.",
-        details: (lastError || "No authorized credential could read this property.") + permissionHint,
-        note: "Read-only preview. No HHG database records were changed.",
-      }, 502);
+    if (!selectedCredential) {
+      const hint = /403|scope|forbidden|unauthorized/i.test(lastError) ? " Confirm that this API key has read:reservation permission." : "";
+      return json({ ok: false, stage: "cloudbeds_reservations", error: "JBH reservations could not be retrieved.", details: (lastError || "No authorized credential could read this property.") + hint, note: "Read-only paginated preview. No HHG records were changed." }, 502);
     }
-
-    return json({
-      ok: true, action: "preview_reservations",
-      property: String(property.name || ""),
-      cloudbeds_property_id: String(mapping.cloudbeds_property_id),
-      credential_type: usedCredential,
-      preview: summarizeReservationPreview(successfulPayload),
-      note: "Read-only preview of up to five recent reservation records. Guest details were not requested and no HHG database records were changed.",
-    });
+    const statusCounts: Record<string, number> = {}, fieldTypes: Record<string, Record<string, number>> = {};
+    for (const record of records) {
+      const status = String(record?.status ?? record?.reservationStatus ?? "unknown").toLowerCase(); statusCounts[status] = (statusCounts[status] ?? 0) + 1;
+      if (record && typeof record === "object" && !Array.isArray(record)) for (const [key, value] of Object.entries(record)) { const type = value === null ? "null" : Array.isArray(value) ? "array" : typeof value; fieldTypes[key] ??= {}; fieldTypes[key][type] = (fieldTypes[key][type] ?? 0) + 1; }
+    }
+    const fieldNames = Object.keys(fieldTypes).sort();
+    return json({ ok: true, action: "preview_reservations", property: String(property.name || ""), cloudbeds_property_id: String(mapping.cloudbeds_property_id), credential_type: selectedCredential, preview: { page_size: pageSize, max_pages: maxPages, pages_fetched: pagesFetched, records_retrieved: records.length, total_records_reported: totalReported, remaining_records_estimate: totalReported === null ? null : Math.max(0, totalReported - records.length), preview_complete: totalReported !== null ? records.length >= totalReported : records.length < pageSize * maxPages, response_data_shape: responseShape, status_counts_across_preview: statusCounts, field_names: fieldNames, field_type_counts: fieldTypes }, note: "Read-only preview of up to 500 recent reservations across five pages. Guest details and custom fields were not requested. Only schema metadata and status counts are returned; no HHG database records were changed." });
   }
-
   if (body.action === "save_mapping") {
     const propertyId = Number(body.hhg_property_id);
     const cloudbedsId = String(body.cloudbeds_property_id ?? "").trim();
