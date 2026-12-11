@@ -1998,6 +1998,11 @@ function api(){
         JSON.stringify(preview.candidate_field_mapping||{},null,2),
         'Normalized sample (up to 10 rows; guest details excluded):',
         JSON.stringify(preview.normalized_sample||[],null,2),
+        'Individual reservation financial and room detail summaries (up to 3):',
+        JSON.stringify(preview.reservation_detail_samples||[],null,2),
+        'Reservation detail errors: '+JSON.stringify(preview.reservation_detail_errors||[]),
+        'Rate details summary:',
+        JSON.stringify(preview.rate_details_summary||{},null,2),
         '',
         'Read-only mapping preview only. Guest details and custom fields are excluded. No HHG database records were changed.'
       ].join('\n');
