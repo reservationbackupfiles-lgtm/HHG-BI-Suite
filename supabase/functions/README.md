@@ -76,3 +76,7 @@ Do not run deployment commands against an unconfirmed project. This code update 
 ### Existing manual workflow
 
 The existing manual CSV/XLSX importer and Pace/ADR/Reservations reporting workflow remain unchanged. Do not enable automated synchronization until endpoint scopes, field mappings, date semantics, stable identifiers, and totals have been reconciled against Cloudbeds exports.
+
+
+### Paginated reservation preview
+`preview_reservations` requests up to five pages of 100 recent reservations for a verified property. It does not request guest details or custom fields and returns only aggregate status counts, field names, and field-type counts. It never writes reservation data to HHG tables.
