@@ -123,7 +123,23 @@ pre{background:var(--ink);color:#cfe0e4;padding:12px;border-radius:6px;min-heigh
 .user-edit-fields input{width:100%;box-sizing:border-box}
 .user-edit-fields .note{grid-column:1/-1;margin:0}
 .user-edit-actions{grid-column:1/-1;display:flex;justify-content:flex-end;gap:8px}
-.user-edit-cancel{background:#F1F5F3!important;color:#174C3D!important;border:1px solid #C8D9D1!important}
+.user-edit-actions #cancelUserEdit,
+#cancelUserEdit.user-action-btn,
+.user-edit-cancel{
+  background:#E8EFEB!important;
+  background-color:#E8EFEB!important;
+  color:#173F35!important;
+  -webkit-text-fill-color:#173F35!important;
+  border:1px solid #AFC5B9!important;
+  min-width:104px;
+  height:40px;
+  padding:0 18px!important;
+  font-size:13px!important;
+  font-weight:700!important;
+  opacity:1!important;
+  box-shadow:none!important;
+}
+.user-edit-actions #cancelUserEdit:hover{background:#DCE8E1!important;color:#103B30!important}
 #saveUserProfile{background:#08624F!important;color:#FFFFFF!important;border:1px solid #08624F!important;min-width:120px;height:40px;padding:0 18px!important;font-size:13px;font-weight:700;box-shadow:0 2px 5px rgba(8,98,79,.18)}
 #saveUserProfile:hover{background:#064F40!important;color:#FFFFFF!important}
 #saveUserProfile:disabled{opacity:.65;cursor:wait}
