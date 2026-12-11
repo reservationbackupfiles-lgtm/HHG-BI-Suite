@@ -80,3 +80,7 @@ The existing manual CSV/XLSX importer and Pace/ADR/Reservations reporting workfl
 
 ### Paginated reservation preview
 `preview_reservations` requests up to five pages of 100 recent reservations for a verified property. It does not request guest details or custom fields and returns only aggregate status counts, field names, and field-type counts. It never writes reservation data to HHG tables.
+
+
+### Reservation mapping preview
+The read-only reservation preview returns up to ten normalized sample rows using a strict whitelist: masked reservation reference, created/modified timestamps, arrival/departure dates, normalized status, adult/child counts, balance, and booking channel. Guest names, guest IDs, profiles, third-party identifiers, and custom fields are not returned. Candidate field mappings are illustrative only and are not written to any HHG table.
