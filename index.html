@@ -927,6 +927,7 @@ th{font-size:10.5px}
   <button class="nav" data-v="rates" id="navRates" hidden><span class="nav-mark">₱</span>Rate Management</button>
   <button class="nav" data-v="recon" id="navRecon" hidden><span class="nav-mark">◫</span>Revenue Monitoring</button>
   <button class="nav" data-v="reports"><span class="nav-mark">▧</span>Reports</button>
+  <button class="nav" data-v="managementReport"><span class="nav-mark">▤</span>Management Report</button>
 
   <button class="nav" data-v="admin" id="navAdmin" hidden><span class="nav-mark">⇧</span>Upload &amp; Logs</button>
   <button class="nav" data-v="users" id="navUsers" hidden><span class="nav-mark">♙</span>Users</button>
@@ -964,6 +965,7 @@ th{font-size:10.5px}
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="config.js"></script>
 <script src="importer.js?v=20261109-transactions"></script>
+<script src="management-report.js?v=20261211"></script>
 <script src="rate-management.js?v=20261119"></script>
 <script>
 const sb = supabase.createClient(CFG.url, CFG.key);
@@ -1845,7 +1847,8 @@ function api(){
   $('#cbBackendCheck').onclick=checkCloudbedsBackend;
   checkCloudbedsBackend();
 }
-const V = {dash, compare, pace, res, cancel, recon, reports, admin, users, api, rates:()=>RateManagement.render({sb,props:S.props,userId:S.user?.id,email:S.user?.email})};
+function managementReport(){ ManagementReport.render({S,props:S.props}); }
+const V = {dash, compare, pace, res, cancel, recon, reports, managementReport, admin, users, api, rates:()=>RateManagement.render({sb,props:S.props,userId:S.user?.id,email:S.user?.email})};
 function show(v){
   // Revenue Monitoring is restricted to authenticated admin users.
   if ((v === 'recon' || v === 'rates') && S.role !== 'admin') {
