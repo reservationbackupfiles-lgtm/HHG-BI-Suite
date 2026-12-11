@@ -1944,97 +1944,107 @@ function api(){
   if(S.role!=='admin') return empty('Admins only.');
   const properties=(S.props||[]).map(p=>{
     const code=String(p.code||'');
-    const note=code==='HNBR'?'Inventory reference: 26 rooms.':code==='JBH'?'HHG property code: JBH.':'Cloudbeds ID must be confirmed from Cloudbeds before verification.';
+    const note='Cloudbeds ID must be confirmed from Cloudbeds before verification.';
     return [p.name||code,code,note];
   });
+  const propertyOptions=(S.props||[]).map(p=>'<option value="'+escapeHtml(String(p.id))+'">'+escapeHtml(p.name||String(p.id))+'</option>').join('');
   $('#view').innerHTML=`
     <section class="p">
-      <h3>Cloudbeds API integration</h3>
-      <p class="note">Supabase backend readiness can be checked using your existing HHG BI Suite admin login. This does not connect to Cloudbeds or import data.</p>
-      <button class="btn" id="cbBackendCheck" type="button">Check Supabase backend</button>
-      <button class="btn" id="cbTestJBH" type="button">Test JBH Cloudbeds API</button>
-      <button class="btn" id="cbPreviewJBHReservations" type="button">Preview JBH Reservations · Read-only</button>
+      <h3>Universal Cloudbeds API integration</h3>
+      <p class="note">One shared connector supports all HHG properties. Select a property for a read-only connection test or reservation preview, or preview every property with a verified mapping. This does not import or modify production reporting data.</p>
+      <div style="display:flex;gap:10px;align-items:end;flex-wrap:wrap">
+        <div style="min-width:240px;flex:1"><label for="cbSelectedProperty">HHG property</label><select id="cbSelectedProperty">${propertyOptions}</select></div>
+        <button class="btn" id="cbBackendCheck" type="button">Check Supabase backend</button>
+        <button class="btn" id="cbTestProperty" type="button">Test selected property</button>
+        <button class="btn" id="cbPreviewProperty" type="button">Preview reservations · Read-only</button>
+        <button class="btn" id="cbPreviewAll" type="button">Preview all verified properties</button>
+      </div>
       <p id="cbBackendResult" class="note" role="status" aria-live="polite">Not tested in this session.</p>
-      <pre id="cbJbhTestResult" aria-live="polite">JBH API test not run.</pre>
-      <pre id="cbJbhReservationsResult" aria-live="polite">JBH reservations preview not run.</pre>
-      <p class="note">Cloudbeds credentials belong only in Supabase Edge Function secrets. Use CLOUDBEDS_GROUP_API_KEY for an authorized group key, or CLOUDBEDS_PROPERTY_API_KEY_<HHG property database ID> for a property-level key. The existing CLOUDBEDS_JBH_API_KEY remains supported for the initial JBH setup. Never paste API keys into this website.</p>
+      <pre id="cbUniversalResult" aria-live="polite">No Cloudbeds test or reservation preview has been run.</pre>
+      <p class="note">Credentials remain server-side in Supabase Edge Function Secrets. Use CLOUDBEDS_GROUP_API_KEY for an authorized group key, or CLOUDBEDS_PROPERTY_API_KEY_<HHG property database ID> for a property-level key. The existing CLOUDBEDS_JBH_API_KEY remains supported for backward compatibility with JBH only. Never paste API keys into this website.</p>
     </section>
     <section class="p">
       <h3>HHG property mapping</h3>
-      <p class="note">Enter a Cloudbeds property ID only after confirming it from Cloudbeds. Saving records it as <b>pending</b>. Use Verify to check the saved ID and property name against Cloudbeds. This action is reusable for every current and future HHG property; production synchronization remains disabled.</p>
+      <p class="note">Enter each property's Cloudbeds Property ID only after confirming it from Cloudbeds. Saving records it as pending. Use Verify to check the ID and property name against Cloudbeds. The same mapping workflow applies to all current and future HHG properties.</p>
       <div style="overflow-x:auto"><table><thead><tr><th>Property</th><th>HHG code</th><th>Cloudbeds property ID</th><th>Mapping status</th><th>Actions</th></tr></thead><tbody id="cbMappingRows">${properties.map(p=>'<tr>'+p.map(v=>'<td>'+escapeHtml(v)+'</td>').join('')+'</tr>').join('')}</tbody></table></div>
-      <p class="note">Do not guess IDs. Blank mappings are expected until Cloudbeds API access is available. Clearing a mapping removes only its Cloudbeds link, not the HHG property.</p>
+      <p class="note">Do not guess IDs. Clearing a mapping removes only its Cloudbeds link, not the HHG property.</p>
     </section>
     <section class="p">
-      <h3>Planned synchronization</h3>
-      <p class="note">Reservations, ADR, transaction details and pace remain pending Cloudbeds API permissions and reconciliation. Manual uploads remain active.</p>
-      <button class="btn" disabled type="button">Sync now · Not available yet</button>
+      <h3>Synchronization status</h3>
+      <p class="note">Automated production synchronization remains disabled until endpoint permissions, field mapping, all-property coverage and report reconciliation are validated. Manual ADR, Reservations and Pace uploads remain active. Historical Pace snapshots will not be overwritten.</p>
+      <button class="btn" disabled type="button">Production sync · Disabled pending validation</button>
     </section>`;
   $('#cbBackendCheck').onclick=checkCloudbedsBackend;
-  $('#cbPreviewJBHReservations').onclick=async()=>{
-    const button=$('#cbPreviewJBHReservations'), output=$('#cbJbhReservationsResult');
-    const jbh=(S.props||[]).find(p=>String(p.code||'').toUpperCase()==='JBH');
-    if(!jbh){toast('JBH property is not available in the HHG property list.','error');return;}
-    button.disabled=true;button.textContent='Reading JBH reservations…';
-    output.textContent='Requesting up to 500 recent JBH reservations across five pages. Guest details are excluded; no HHG data will be written.';
-    try{
-      const result=await cloudbedsAdminRequest({action:'preview_reservations',hhg_property_id:Number(jbh.id)});
-      if(!result?.ok)throw Error(result?.error||'Reservations preview did not pass.');
-      const preview=result.preview||{};
-      output.textContent=[
-        'Cloudbeds reservations endpoint responded successfully.',
-        'Property: '+result.property+' · Cloudbeds ID '+result.cloudbeds_property_id,
-        'Credential type: '+result.credential_type,
-        'Pages retrieved: '+preview.pages_fetched+' / '+preview.max_pages,
-        'Records retrieved: '+preview.records_retrieved,
-        'Total reported by Cloudbeds: '+(preview.total_records_reported??'not supplied'),
-        'Estimated records remaining: '+(preview.remaining_records_estimate??'unknown'),
-        'Preview complete: '+(preview.preview_complete?'Yes':'No — additional pages remain'),
-        'Response data shape: '+preview.response_data_shape,
-        'Status counts across preview: '+JSON.stringify(preview.status_counts_across_preview||{}),
-        'Field names: '+(preview.field_names||[]).join(', '),
-        'Field type counts: '+JSON.stringify(preview.field_type_counts||{}),
-        'Candidate Cloudbeds → HHG field mapping (not yet written):',
-        JSON.stringify(preview.candidate_field_mapping||{},null,2),
-        'Normalized sample (up to 10 rows; guest details excluded):',
-        JSON.stringify(preview.normalized_sample||[],null,2),
-        'Individual reservation financial and room detail summaries (up to 3):',
-        JSON.stringify(preview.reservation_detail_samples||[],null,2),
-        'Reservation detail errors: '+JSON.stringify(preview.reservation_detail_errors||[]),
-        'Rate details summary:',
-        JSON.stringify(preview.rate_details_summary||{},null,2),
-        '',
-        'Read-only mapping preview only. Guest details and custom fields are excluded. No HHG database records were changed.'
-      ].join('\n');
-      toast('JBH reservations read-only preview passed.');
-    }catch(e){
-      output.textContent='JBH reservations preview failed: '+(e?.message||String(e));
-      toast('JBH reservations preview failed. See details on the page.','error',7000);
-    }finally{button.disabled=false;button.textContent='Preview JBH Reservations · Read-only';}
+  const selectedId=()=>Number($('#cbSelectedProperty')?.value);
+  const runOne=async(propertyId,action)=>{
+    const result=await cloudbedsAdminRequest({action,hhg_property_id:Number(propertyId)});
+    if(!result?.ok)throw Error(result?.error||'Cloudbeds request did not pass.');
+    return result;
   };
-  $('#cbTestJBH').onclick=async()=>{
-    const button=$('#cbTestJBH'), output=$('#cbJbhTestResult');
-    button.disabled=true;button.textContent='Testing JBH API…';
-    output.textContent='Sending a read-only test request to Cloudbeds…';
+  const output=$('#cbUniversalResult');
+  $('#cbTestProperty').onclick=async()=>{
+    const button=$('#cbTestProperty');button.disabled=true;button.textContent='Testing…';
+    output.textContent='Testing the selected verified Cloudbeds property using server-side credentials…';
     try{
-      const result=await cloudbedsAdminRequest({action:'test_jbh'});
-      if(!result?.ok)throw Error(result?.error||'Cloudbeds API test did not pass.');
-      const data=result.cloudbeds_data;
-      const properties=Array.isArray(data?.data)?data.data:Array.isArray(data?.hotels)?data.hotels:Array.isArray(data)?data:[];
+      const r=await runOne(selectedId(),'test_property');
+      output.textContent=['Connection successful.', 'HHG property: '+r.property, 'Cloudbeds Property ID: '+r.cloudbeds_property_id, 'Credential type: '+r.credential_type, r.note].join('\n');
+      toast('Cloudbeds connection test passed.');
+    }catch(err){output.textContent='Connection test failed: '+(err?.message||String(err));toast('Cloudbeds connection test failed.','error',6000);}
+    finally{button.disabled=false;button.textContent='Test selected property';}
+  };
+  $('#cbPreviewProperty').onclick=async()=>{
+    const button=$('#cbPreviewProperty');button.disabled=true;button.textContent='Previewing…';
+    output.textContent='Requesting a bounded, read-only reservation preview. Guest details are excluded; no HHG data will be written.';
+    try{
+      const r=await runOne(selectedId(),'preview_reservations'),p=r.preview||{};
       output.textContent=[
-        'Cloudbeds API request successful.',
-        'HTTP status: '+result.cloudbeds_status,
-        'Returned property records: '+properties.length,
-        properties.length?'Properties returned:':'',
-        ...properties.slice(0,20).map(p=>'- '+(p.propertyName||p.name||p.hotelName||'Unnamed property')+' · ID '+(p.propertyID||p.id||'not supplied')),
-        '',
+        'Read-only reservation preview successful.',
+        'Property: '+r.property+' · Cloudbeds ID '+r.cloudbeds_property_id,
+        'Credential type: '+r.credential_type,
+        'Pages retrieved: '+p.pages_fetched+' / '+p.max_pages,
+        'Records retrieved: '+p.records_retrieved,
+        'Total reported: '+(p.total_records_reported??'not supplied'),
+        'Estimated remaining: '+(p.remaining_records_estimate??'unknown'),
+        'Preview complete: '+(p.preview_complete?'Yes':'No — additional pages remain'),
+        'Status counts: '+JSON.stringify(p.status_counts_across_preview||{}),
+        'Field names: '+(p.field_names||[]).join(', '),
+        'Normalized sample (up to 10; guest details excluded):',
+        JSON.stringify(p.normalized_sample||[],null,2),
+        'Financial and room detail summaries (up to 3):',
+        JSON.stringify(p.reservation_detail_samples||[],null,2),
+        'Reservation detail errors: '+JSON.stringify(p.reservation_detail_errors||[]),
+        'Rate details summary:',
+        JSON.stringify(p.rate_details_summary||{},null,2),
         'No HHG database records were changed.'
-      ].filter(Boolean).join('\n');
-      toast('JBH Cloudbeds API connection test passed.');
-    }catch(e){
-      output.textContent='JBH API test failed: '+(e?.message||String(e));
-      toast('JBH Cloudbeds API test failed. See details on the page.','error',6000);
-    }finally{button.disabled=false;button.textContent='Test JBH Cloudbeds API';}
+      ].join('\n');
+      toast('Read-only reservation preview passed.');
+    }catch(err){output.textContent='Reservation preview failed: '+(err?.message||String(err));toast('Reservation preview failed.','error',6000);}
+    finally{button.disabled=false;button.textContent='Preview reservations · Read-only';}
+  };
+  $('#cbPreviewAll').onclick=async()=>{
+    const button=$('#cbPreviewAll');button.disabled=true;button.textContent='Previewing all…';
+    output.textContent='Loading verified property mappings…';
+    try{
+      const status=await cloudbedsAdminRequest({action:'status'});
+      const verified=(status.mappings||[]).filter(m=>m.mapping_status==='verified');
+      if(!verified.length)throw Error('No verified property mappings are available yet. Save and verify each Cloudbeds Property ID first.');
+      const results=[];
+      for(let i=0;i<verified.length;i++){
+        const m=verified[i];const prop=(S.props||[]).find(p=>String(p.id)===String(m.hhg_property_id));
+        output.textContent='Read-only preview '+(i+1)+' of '+verified.length+': '+(prop?.name||('HHG property '+m.hhg_property_id))+'…';
+        try{
+          const r=await runOne(m.hhg_property_id,'preview_reservations'),p=r.preview||{};
+          results.push({property:r.property,cloudbeds_property_id:r.cloudbeds_property_id,credential_type:r.credential_type,records_retrieved:p.records_retrieved,total_records_reported:p.total_records_reported,pages_fetched:p.pages_fetched,preview_complete:p.preview_complete,status_counts:p.status_counts_across_preview||{},sample:p.normalized_sample||[],error:null});
+        }catch(err){results.push({property:prop?.name||String(m.hhg_property_id),cloudbeds_property_id:m.cloudbeds_property_id,error:err?.message||String(err)});}
+      }
+      output.textContent='ALL-PROPERTY READ-ONLY PREVIEW\n'+results.map(r=>[
+        r.property+' · Cloudbeds ID '+r.cloudbeds_property_id,
+        r.error?'FAILED: '+r.error:'Credential: '+r.credential_type+' · Retrieved: '+r.records_retrieved+' · Reported total: '+(r.total_records_reported??'n/a')+' · Pages: '+r.pages_fetched+' · Complete: '+(r.preview_complete?'Yes':'No')+' · Statuses: '+JSON.stringify(r.status_counts),
+        r.sample?'Sample rows (guest details excluded): '+JSON.stringify(r.sample):''
+      ].filter(Boolean).join('\n')).join('\n\n')+'\n\nNo HHG database records were changed.';
+      toast('All verified property previews finished. Check each property's result.');
+    }catch(err){output.textContent='All-property preview could not run: '+(err?.message||String(err));toast('All-property preview failed.','error',6000);}
+    finally{button.disabled=false;button.textContent='Preview all verified properties';}
   };
   checkCloudbedsBackend();
 }
