@@ -484,6 +484,40 @@ aside{background:linear-gradient(180deg,#063D32 0%,#052F28 100%);color:#E7EFEA;p
 
 .who{border-top:1px solid rgba(255,255,255,.12);padding:16px 10px 0;margin-top:auto;color:#D6E4DC}
 .who a{color:var(--hhg-gold);font-weight:700}
+.who{position:relative}
+.account-menu-trigger{display:flex;align-items:center;gap:10px;width:100%;padding:10px 8px;border:1px solid transparent;border-radius:9px;background:transparent;color:#D6E4DC;text-align:left;cursor:pointer}
+.account-menu-trigger:hover,.account-menu-trigger[aria-expanded="true"]{background:rgba(255,255,255,.08);border-color:rgba(214,173,98,.28)}
+.account-avatar{width:32px;height:32px;display:grid;place-items:center;flex:0 0 32px;border-radius:50%;background:#075B46;color:#F1D49C;font-size:17px}
+.account-identity{min-width:0;flex:1}
+.account-identity #me{display:block;font-size:12px;font-weight:700;overflow-wrap:anywhere}
+.account-identity small{display:block;margin-top:3px;color:#9FB8AD;font-size:10px;font-weight:500}
+.account-chevron{color:#D6AD62;transition:transform .15s}
+.account-menu-trigger[aria-expanded="true"] .account-chevron{transform:rotate(180deg)}
+.account-menu{position:absolute;left:0;bottom:calc(100% + 9px);z-index:1000;width:min(255px,calc(100vw - 32px));padding:7px;background:#fff;border:1px solid #dce5e0;border-radius:11px;box-shadow:0 12px 32px rgba(0,0,0,.22);color:#173f35}
+.account-menu[hidden]{display:none}
+.account-menu button{display:block;width:100%;padding:9px 10px;border:0;border-radius:7px;background:transparent;text-align:left;color:#173f35;cursor:pointer}
+.account-menu button:hover{background:#eff5f1}
+.account-menu button span{display:block;font-size:12px;font-weight:700}
+.account-menu button small{display:block;margin-top:3px;color:#71817a;font-size:10px}
+.account-menu .account-signout{color:#A53C36}
+.account-menu-divider{height:1px;margin:5px 3px;background:#e5ebe7}
+.profile-modal{position:fixed;inset:0;z-index:2000;display:grid;place-items:center;padding:18px}
+.profile-modal[hidden]{display:none}
+.profile-backdrop{position:absolute;inset:0;background:rgba(9,28,23,.58)}
+.profile-card{position:relative;width:min(470px,100%);max-height:90vh;overflow:auto;background:#fff;border-radius:14px;padding:22px;box-shadow:0 18px 50px rgba(0,0,0,.25)}
+.profile-card h3{margin:0 0 5px;color:#0b493d}
+.profile-card .profile-sub{font-size:12px;color:#71817a;margin:0 0 18px}
+.profile-fields{display:grid;gap:12px}
+.profile-fields label{display:block;font-size:12px;font-weight:700;margin-bottom:5px;color:#29453b}
+.profile-fields input{width:100%;padding:10px 11px;border:1px solid #ccd7d1;border-radius:7px}
+.profile-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
+.profile-actions button{padding:9px 14px;border-radius:7px;border:1px solid #cbd8d1;background:#eef4f0;color:#174c3d;font-weight:700;cursor:pointer}
+.profile-actions button.primary{background:#0b604d;border-color:#0b604d;color:white}
+.profile-status{font-size:12px;min-height:18px;color:#63756d}
+.status-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}
+.status-tile{padding:12px;border:1px solid #dce5e0;border-radius:8px;background:#f8faf8}
+.status-tile small{display:block;color:#71817a}.status-tile b{display:block;margin-top:5px;color:#0b493d}
+
 main{padding:0 34px 36px;min-width:0}
 .top{padding:24px 0 20px;border-bottom:1px solid var(--line);margin-bottom:22px}
 .top h1{font-size:24px;font-weight:800;letter-spacing:-.035em;color:var(--hhg-emerald)}
@@ -953,8 +987,21 @@ th{font-size:10.5px}
   <button class="nav" data-v="api" id="navApi" hidden><span class="nav-mark">⌘</span>Cloudbeds API</button>
 
   <div class="who">
-    <span id="me"></span>
-    <a id="out">Sign out</a>
+    <button type="button" class="account-menu-trigger" id="accountMenuTrigger" aria-haspopup="true" aria-expanded="false" aria-controls="accountMenu">
+      <span class="account-avatar" aria-hidden="true">♙</span>
+      <span class="account-identity"><span id="me"></span><small>Account settings</small></span>
+      <span class="account-chevron" aria-hidden="true">⌄</span>
+    </button>
+    <div class="account-menu" id="accountMenu" hidden>
+      <button type="button" data-account-action="profile"><span>My Profile</span><small>Edit name and password</small></button>
+      <button type="button" data-account-action="status"><span>System Status</span><small>Connection and data refresh</small></button>
+      <button type="button" data-account-action="manual"><span>User Manual</span><small>How to use HHG BI Suite</small></button>
+      <div class="account-menu-divider admin-only-menu" hidden></div>
+      <button type="button" class="admin-only-menu" data-account-action="users" hidden><span>Users & Access</span><small>Manage employee accounts</small></button>
+      <button type="button" class="admin-only-menu" data-account-action="logs" hidden><span>Upload & Logs</span><small>Upload reports and view logs</small></button>
+      <div class="account-menu-divider"></div>
+      <button type="button" class="account-signout" data-account-action="signout"><span>Sign out</span></button>
+    </div>
   </div>
 </aside>
 
@@ -1129,7 +1176,7 @@ function showPasswordGate(mode='first-login'){
     }
   };
 }
-$('#out').onclick = () => sb.auth.signOut();
+// Sign out is handled by the account settings menu.
 let cur = null;
 sb.auth.onAuthStateChange((event, s) => {
   if(event==='PASSWORD_RECOVERY' && s){cur=s.user.id;setTimeout(()=>showPasswordGate('recovery'),0);return;}
@@ -1215,8 +1262,10 @@ async function start(user){
 
   const profileName=[p?.first_name,p?.last_name].filter(Boolean).join(' ').trim();
   const accountLabel=p?.employee_id?.trim() || profileName || user.email;
+  S.profile={...(p||{})};
   $('#me').textContent = accountLabel + ' (' + S.role + ')';
   $('#navAdmin').hidden = $('#navUsers').hidden = $('#navRecon').hidden = $('#navApi').hidden = $('#navRates').hidden = S.role !== 'admin';
+  document.querySelectorAll('.admin-only-menu').forEach(el=>el.hidden=S.role!=='admin');
 
   $('#acc').textContent =
     S.role !== 'admin' && (p?.view_from || p?.view_to)
@@ -1866,6 +1915,56 @@ function api(){
   $('#cbBackendCheck').onclick=checkCloudbedsBackend;
   checkCloudbedsBackend();
 }
+
+function openMyProfile(){
+  const old=$('#myProfileModal');if(old)old.remove();
+  const meta=S.user?.user_metadata||{};
+  const currentName=[meta.first_name,meta.last_name].filter(Boolean).join(' ')||S.user?.email||'';
+  const modal=document.createElement('div');modal.id='myProfileModal';modal.className='profile-modal';
+  modal.innerHTML=`<div class="profile-backdrop" data-close-profile></div><section class="profile-card" role="dialog" aria-modal="true" aria-labelledby="myProfileTitle"><h3 id="myProfileTitle">My Profile</h3><p class="profile-sub">Update your employee name and account password.</p><div class="profile-fields"><div><label for="myFirstName">First name</label><input id="myFirstName" maxlength="80" autocomplete="given-name" placeholder="First name"></div><div><label for="myLastName">Last name</label><input id="myLastName" maxlength="80" autocomplete="family-name" placeholder="Last name"></div><div><label for="myEmail">Login email</label><input id="myEmail" value="${String(S.user?.email||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;')}" disabled></div><div><label for="myNewPassword">New password (leave blank to keep current)</label><input id="myNewPassword" type="password" minlength="8" autocomplete="new-password" placeholder="At least 8 characters"></div><div><label for="myConfirmPassword">Confirm new password</label><input id="myConfirmPassword" type="password" minlength="8" autocomplete="new-password" placeholder="Re-enter new password"></div><p class="profile-status" id="myProfileMessage"></p><div class="profile-actions"><button type="button" id="myProfileCancel">Cancel</button><button type="button" class="primary" id="myProfileSave">Save changes</button></div></div></section>`;
+  document.body.append(modal);
+  const close=()=>modal.remove();modal.querySelectorAll('[data-close-profile],#myProfileCancel').forEach(el=>el.onclick=close);
+  const msg=modal.querySelector('#myProfileMessage'),save=modal.querySelector('#myProfileSave');
+  save.onclick=async()=>{
+    const first=modal.querySelector('#myFirstName').value.trim(),last=modal.querySelector('#myLastName').value.trim(),pw=modal.querySelector('#myNewPassword').value,confirmPw=modal.querySelector('#myConfirmPassword').value;
+    if(!first||!last){msg.textContent='Please enter both first and last name.';return;}
+    if(pw&&pw.length<8){msg.textContent='Password must be at least 8 characters.';return;}
+    if(pw!==confirmPw){msg.textContent='The password confirmation does not match.';return;}
+    save.disabled=true;save.textContent='Saving…';msg.textContent='';
+    try{
+      const {error:profileError}=await sb.from('profiles').update({first_name:first,last_name:last}).eq('id',S.user.id);
+      if(profileError)throw profileError;
+      if(pw){const {error:passwordError}=await sb.auth.updateUser({password:pw});if(passwordError)throw passwordError;}
+      S.profile={...(S.profile||{}),first_name:first,last_name:last};
+      const label=S.profile.employee_id?.trim()||[first,last].join(' ');
+      $('#me').textContent=label+' ('+S.role+')';
+      toast('Profile updated successfully.');close();
+    }catch(e){msg.textContent=e.message||'Unable to save profile changes.';save.disabled=false;save.textContent='Save changes';}
+  };
+  // Load current saved profile values, not auth metadata.
+  sb.from('profiles').select('first_name,last_name,employee_id').eq('id',S.user.id).maybeSingle().then(({data,error})=>{
+    if(!modal.isConnected)return;
+    if(error){msg.textContent='Unable to load profile details: '+error.message;return;}
+    modal.querySelector('#myFirstName').value=data?.first_name||'';
+    modal.querySelector('#myLastName').value=data?.last_name||'';
+    S.profile={...(data||{})};
+  });
+}
+function showSystemStatus(){
+  $('#ttl').textContent='System Status';
+  const refreshed=lastSuccessfulRefresh?lastSuccessfulRefresh.toLocaleString('en-PH',{timeZone:'Asia/Manila'}):'Not yet refreshed this session';
+  const rows=[['Application','HHG BI Suite'],['Signed-in account',S.user?.email||'—'],['Access role',S.role||'viewer'],['Supabase connection','Checking…'],['Last successful data refresh',refreshed],['Properties loaded',String(S.props.length)],['ADR records',String(S.adr.length)],['Reservation records',String(S.res.length)],['Pace records',String(S.pace.length)],['Cancellation records',String(S.cancellations.length)]];
+  $('#view').innerHTML='<section class="p"><h3>System Status</h3><p class="note">Connection and current-session data status. This is a live client-side check, not an infrastructure uptime guarantee.</p><div class="status-grid">'+rows.map((r,i)=>'<div class="status-tile"><small>'+r[0]+'</small><b id="sysStatus'+i+'">'+r[1]+'</b></div>').join('')+'</div><button type="button" class="btn" id="checkSystemStatus">Run connection check</button><p class="note" id="systemCheckMessage"></p></section>';
+  $('#checkSystemStatus').onclick=async()=>{
+    const target=$('#sysStatus3'),message=$('#systemCheckMessage');target.textContent='Checking…';message.textContent='';
+    try{const {error}=await sb.from('properties').select('id',{count:'exact',head:true});if(error)throw error;target.textContent='Connected';target.style.color='#18734f';message.textContent='Supabase responded successfully at '+new Date().toLocaleString('en-PH',{timeZone:'Asia/Manila'})+'.';}
+    catch(e){target.textContent='Connection issue';target.style.color='#B0443E';message.textContent=e.message||'Unable to reach Supabase.';}
+  };
+}
+function showUserManual(){
+  $('#ttl').textContent='User Manual';
+  $('#view').innerHTML=`<section class="p"><h3>HHG BI Suite – User Manual</h3><p class="note">Quick guide for authorized HHG users.</p><h4>1. Dashboard</h4><p>Review the group's operating performance using the available property, year, and month filters.</p><h4>2. Compare</h4><p>Compare selected reporting periods and property performance using the available filters.</p><h4>3. Pace</h4><p>Review room nights on the books by stay date and property. Pace is based on uploaded Cloudbeds Pace snapshots.</p><h4>4. Reservations</h4><p>Review reservations by booking date and current reservation status. This is a booking-date report, not a live inventory count.</p><h4>5. Cancellations</h4><p>Review cancellation activity using the uploaded cancellation report. Cancellation-date activity is separate from booking-date activity.</p><h4>6. Reports</h4><p>Open the Reports submenu to access standard reports and the Management Report Generator. Select All Properties or one property, set the reporting dates, generate the report, then export to Word or PDF.</p><h4>7. Upload &amp; Logs <small>(Administrators)</small></h4><p>Upload Cloudbeds report files for the selected property. Check Upload Logs to confirm whether each file was saved or returned an error.</p><h4>8. Users &amp; Access <small>(Administrators)</small></h4><p>Review employee accounts, update employee names and Company IDs, and deactivate or reactivate access when authorized. Deactivation preserves the account and its records.</p><h4>9. My Profile</h4><p>Click your account name at the bottom of the sidebar, choose My Profile, and update your name or password. Your login email is managed separately.</p><h4>10. Sign out</h4><p>Use the account menu and select Sign out when finished. Always sign out on shared computers.</p><p class="note">Data quality reminder: check upload logs and source report dates before using figures for management decisions. Missing uploads can result in incomplete reports.</p></section>`;
+}
 function managementReport(){ ManagementReport.render({S,props:S.props}); }
 const V = {dash, compare, pace, res, cancel, recon, reports, managementReport, admin, users, api, rates:()=>RateManagement.render({sb,props:S.props,userId:S.user?.id,email:S.user?.email})};
 function show(v){
@@ -1891,6 +1990,23 @@ function show(v){
   if (S.dd && v!=='admin' && v!=='users') $('#view').insertAdjacentHTML('beforeend', ddPop());
 }
 document.querySelectorAll('.nav[data-v]').forEach(b => b.onclick = () => show(b.dataset.v));
+const accountTrigger=$('#accountMenuTrigger'),accountMenu=$('#accountMenu');
+function closeAccountMenu(){if(accountMenu)accountMenu.hidden=true;if(accountTrigger)accountTrigger.setAttribute('aria-expanded','false');}
+if(accountTrigger&&accountMenu){
+  accountTrigger.onclick=()=>{const open=accountMenu.hidden;accountMenu.hidden=!open;accountTrigger.setAttribute('aria-expanded',String(open));};
+  document.addEventListener('click',e=>{if(!e.target.closest('.who'))closeAccountMenu();});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')closeAccountMenu();});
+  accountMenu.querySelectorAll('[data-account-action]').forEach(b=>b.onclick=()=>{
+    const action=b.dataset.accountAction;closeAccountMenu();
+    if(action==='profile')openMyProfile();
+    if(action==='status')showSystemStatus();
+    if(action==='manual')showUserManual();
+    if(action==='users')show('users');
+    if(action==='logs')show('admin');
+    if(action==='signout')sb.auth.signOut();
+  });
+}
+
 const reportsNavToggle=$('#reportsNavToggle');
 if(reportsNavToggle){
   reportsNavToggle.onclick=()=>{
