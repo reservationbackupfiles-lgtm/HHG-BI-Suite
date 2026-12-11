@@ -1264,7 +1264,9 @@ async function start(user){
   const accountLabel=p?.employee_id?.trim() || profileName || user.email;
   S.profile={...(p||{})};
   $('#me').textContent = accountLabel + ' (' + S.role + ')';
-  $('#navAdmin').hidden = $('#navUsers').hidden = $('#navRecon').hidden = $('#navApi').hidden = $('#navRates').hidden = S.role !== 'admin';
+  // Admin-only account tools live in the account settings menu, not the main sidebar.
+  $('#navAdmin').hidden = $('#navUsers').hidden = true;
+  $('#navRecon').hidden = $('#navApi').hidden = $('#navRates').hidden = S.role !== 'admin';
   document.querySelectorAll('.admin-only-menu').forEach(el=>el.hidden=S.role!=='admin');
 
   $('#acc').textContent =
