@@ -2759,16 +2759,16 @@ if(!r.rows.length)throw new Error('No reservations found in the file.');
 async function users(){
   $('#ttl').textContent='Users';
   if(S.role!=='admin')return empty('Admins only.');
-  const {data,error}=await sb.from('profiles').select('id,full_name,role,active,employee_id').order('full_name');
+  const {data,error}=await sb.from('profiles').select('id,email,role,active,first_name,last_name,employee_id').order('last_name');
   if(error)return empty('Unable to load users: '+error.message);
   const rows=(data||[]).map(u=>{
     const active=u.active!==false, self=u.id===S.user.id;
-    const fullName=u.full_name||'Name not set';
+    const fullName=[u.first_name,u.last_name].filter(Boolean).join(' ')||'Name not set';
     const empId=u.employee_id||'—';
     const actions=`<div class="user-actions"><button type="button" class="btn user-action-btn user-edit" data-user-id="${u.id}">Edit</button>${self?'<span class="mu">Current user</span>':`<button type="button" class="btn user-action-btn user-access ${active?'user-deactivate':'user-activate'}" data-user-id="${u.id}" data-active="${active}" data-email="${encodeURIComponent(fullName)}">${active?'Deactivate':'Reactivate'}</button>`}</div>`;
-    return [fullName,empId,u.role||'viewer',active?`<span class="status-ok">Active</span>`:`<span class="status-error">Deactivated</span>`,actions];
+    return [fullName,empId,u.email||'—',u.role||'viewer',active?`<span class="status-ok">Active</span>`:`<span class="status-error">Deactivated</span>`,actions];
   });
-  $('#view').innerHTML=`<div class="p users-card"><h3>Users and access</h3><p class="note">Edit the employee's full name and Company ID. Email addresses remain managed in Supabase Authentication. Email login is temporarily enabled while Company ID login is being tested.</p><div class="user-table-wrap">${rows.length?tbl(['Employee name','Company ID','Role','Status','Action'],rows):'<p class="mu">No profiles found.</p>'}</div><p class="note">Deactivation preserves the account and its records but blocks future sign-ins. Reactivation restores access.</p><div class="user-edit-modal" id="userEditModal" hidden><div class="user-edit-backdrop" data-close-user-edit></div><section class="user-edit-card" role="dialog" aria-modal="true" aria-labelledby="userEditTitle"><div class="user-edit-head"><h3 id="userEditTitle">Edit employee details</h3><button type="button" class="user-edit-x" id="closeUserEdit" aria-label="Close">×</button></div><div class="user-edit-fields"><input type="hidden" id="editUserId"><div style="grid-column:1/-1"><label for="editUserFullName">Full name</label><input id="editUserFullName" maxlength="160" placeholder="Employee full name"></div><div style="grid-column:1/-1"><label for="editUserEmployeeId">Company ID</label><input id="editUserEmployeeId" maxlength="40" placeholder="e.g. EP000546"></div><p id="editUserMessage" class="note"></p><div class="user-edit-actions"><button type="button" class="btn user-action-btn user-edit-cancel" id="cancelUserEdit">Cancel</button><button type="button" class="btn user-action-btn" id="saveUserProfile">Save changes</button></div></div></section></div></div>`;
+  $('#view').innerHTML=`<div class="p users-card"><h3>Users and access</h3><p class="note">Edit employee name and Company ID. Email remains the login ID for now.</p><div class="user-table-wrap">${rows.length?tbl(['Employee name','Company ID','Email address','Role','Status','Action'],rows):'<p class="mu">No profiles found.</p>'}</div><p class="note">Deactivation preserves the account and its records but blocks future sign-ins. Reactivation restores access.</p><div class="user-edit-modal" id="userEditModal" hidden><div class="user-edit-backdrop" data-close-user-edit></div><section class="user-edit-card" role="dialog" aria-modal="true" aria-labelledby="userEditTitle"><div class="user-edit-head"><h3 id="userEditTitle">Edit employee details</h3><button type="button" class="user-edit-x" id="closeUserEdit" aria-label="Close">×</button></div><div class="user-edit-fields"><input type="hidden" id="editUserId"><div><label for="editUserFirst">First name</label><input id="editUserFirst" maxlength="80" placeholder="First name"></div><div><label for="editUserLast">Last name</label><input id="editUserLast" maxlength="80" placeholder="Last name"></div><div style="grid-column:1/-1"><label for="editUserEmployeeId">Company ID</label><input id="editUserEmployeeId" maxlength="40" placeholder="e.g. EP000546"></div><p id="editUserMessage" class="note"></p><div class="user-edit-actions"><button type="button" class="btn user-action-btn user-edit-cancel" id="cancelUserEdit">Cancel</button><button type="button" class="btn user-action-btn" id="saveUserProfile">Save changes</button></div></div></section></div></div>`;
   const view=$('#view');
   view.querySelectorAll('.user-access').forEach(btn=>btn.onclick=async()=>{
     const id=btn.dataset.userId,active=btn.dataset.active==='true',name=decodeURIComponent(btn.dataset.email||'this employee');
@@ -2780,16 +2780,16 @@ async function users(){
   });
   view.querySelectorAll('.user-edit').forEach(btn=>btn.onclick=()=>{
     const u=(data||[]).find(x=>x.id===btn.dataset.userId);if(!u)return;
-    $('#editUserId').value=u.id;$('#editUserFullName').value=u.full_name||'';$('#editUserEmployeeId').value=u.employee_id||'';$('#editUserMessage').textContent='';
-    $('#userEditModal').hidden=false;$('#editUserFullName').focus();
+    $('#editUserId').value=u.id;$('#editUserFirst').value=u.first_name||'';$('#editUserLast').value=u.last_name||'';$('#editUserEmployeeId').value=u.employee_id||'';$('#editUserMessage').textContent='';
+    $('#userEditModal').hidden=false;$('#editUserFirst').focus();
   });
   const closeEdit=()=>{$('#userEditModal').hidden=true;};
   ['closeUserEdit','cancelUserEdit'].forEach(id=>$('#'+id).onclick=closeEdit);
   view.querySelector('[data-close-user-edit]')?.addEventListener('click',closeEdit);
   $('#saveUserProfile').onclick=async()=>{
     const btn=$('#saveUserProfile'),msg=$('#editUserMessage');
-    const payload={user_id:$('#editUserId').value,full_name:$('#editUserFullName').value.trim(),employee_id:$('#editUserEmployeeId').value.trim()};
-    if(!payload.full_name||!payload.employee_id){msg.textContent='Complete the full name and Company ID.';return;}
+    const payload={user_id:$('#editUserId').value,first_name:$('#editUserFirst').value.trim(),last_name:$('#editUserLast').value.trim(),employee_id:$('#editUserEmployeeId').value.trim()};
+    if(!payload.first_name||!payload.last_name||!payload.employee_id){msg.textContent='Complete first name, last name, and Company ID.';return;}
     btn.disabled=true;btn.textContent='Saving…';msg.textContent='';
     const {data,error}=await sb.functions.invoke('admin-user-profile',{body:payload});
     btn.disabled=false;btn.textContent='Save changes';
