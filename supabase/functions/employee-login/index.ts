@@ -41,9 +41,13 @@ Deno.serve(async (req: Request) => {
     email=loginId.toLowerCase();
   }else{
     const normalized=loginId.toUpperCase();
-    const {data:profile,error}=await admin.from("profiles").select("email,active").eq("employee_id",normalized).maybeSingle();
-    if(error) return json({error:"Sign-in service is temporarily unavailable. Please try again later."},503);
-    if(profile && profile.active!==false) email=profile.email;
+    const {data:profile,error}=await admin.from("profiles").select("id,active").eq("employee_id",normalized).maybeSingle();
+    if(error) return json({error:"Unable to look up this Company ID. Please contact the administrator."},503);
+    if(profile && profile.active!==false){
+      const {data:userData,error:userError}=await admin.auth.admin.getUserById(profile.id);
+      if(userError) return json({error:"Unable to verify the employee account. Please contact the administrator."},503);
+      email=userData.user?.email?.toLowerCase() ?? null;
+    }
   }
   const auth=createClient(url,anon,{auth:{persistSession:false,autoRefreshToken:false}});
   const {data,error}=email?await auth.auth.signInWithPassword({email,password}):{data:null,error:{message:"Invalid login credentials."}};
