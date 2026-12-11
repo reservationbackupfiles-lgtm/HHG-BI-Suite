@@ -48,6 +48,54 @@ Deno.serve(async (req: Request) => {
   try { body = await req.json(); }
   catch { return json({ stage: "request_body", error: "A JSON request body is required." }, 400); }
 
+  if (body.action === "test_jbh") {
+    const apiKey = Deno.env.get("CLOUDBEDS_JBH_API_KEY");
+    if (!apiKey) {
+      return json({ stage: "cloudbeds_credentials", error: "JBH API key is not configured in Supabase Edge Function Secrets." }, 500);
+    }
+
+    let cloudbedsResponse: Response;
+    try {
+      cloudbedsResponse = await fetch("https://api.cloudbeds.com/api/v1.3/getHotels?pageNumber=1&pageSize=50", {
+        method: "GET",
+        headers: {
+          "accept": "application/json",
+          "x-api-key": apiKey,
+        },
+        signal: AbortSignal.timeout(15000),
+      });
+    } catch (error) {
+      return json({
+        stage: "cloudbeds_network",
+        error: "Unable to reach Cloudbeds API.",
+        details: error instanceof Error ? error.message : "Network request failed.",
+      }, 502);
+    }
+
+    const responseText = await cloudbedsResponse.text();
+    let cloudbedsData: unknown;
+    try { cloudbedsData = responseText ? JSON.parse(responseText) : null; }
+    catch { cloudbedsData = { raw_response: responseText.slice(0, 1000) }; }
+
+    if (!cloudbedsResponse.ok) {
+      return json({
+        stage: "cloudbeds_api",
+        error: "Cloudbeds rejected the JBH API request.",
+        cloudbeds_status: cloudbedsResponse.status,
+        cloudbeds_response: cloudbedsData,
+      }, 502);
+    }
+
+    return json({
+      ok: true,
+      action: "test_jbh",
+      property_test: "Cloudbeds API responded successfully using the JBH API key.",
+      cloudbeds_status: cloudbedsResponse.status,
+      cloudbeds_data: cloudbedsData,
+      note: "Connection test only. No HHG database records were inserted or updated.",
+    });
+  }
+
   if (body.action === "save_mapping") {
     const propertyId = Number(body.hhg_property_id);
     const cloudbedsId = String(body.cloudbeds_property_id ?? "").trim();
@@ -114,7 +162,7 @@ Deno.serve(async (req: Request) => {
   return json({
     ok: true,
     phase: "preparation",
-    cloudbeds_credentials_configured: Boolean(Deno.env.get("CLOUDBEDS_API_KEY")),
+    cloudbeds_credentials_configured: Boolean(Deno.env.get("CLOUDBEDS_JBH_API_KEY")),
     cloudbeds_api_tested: false,
     production_sync_enabled: false,
     mappings: mappings ?? [],
