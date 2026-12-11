@@ -1558,7 +1558,6 @@ document.addEventListener('keydown',e=>{
 let rmTransactionCache = null;
 function recon(){
   $('#ttl').textContent='Revenue Monitoring';
-  if(S.role!=='admin') return empty('Admins only.');
   const props=(S.props||[]);
   const propOptions=props.map(p=>`<option value="${escapeHtml(String(p.id))}">${escapeHtml(p.name)}</option>`).join('');
   const currentMonth=today().slice(0,7);
@@ -1587,6 +1586,7 @@ function recon(){
       </section>
     </div>
     <div id="txContent"><p class="mu">Loading revenue summary…</p></div>`;
+  if(S.role!=='admin')$('#rmUploadPanel').remove();
   const box=$('#txContent');
   const money=n=>'₱'+Number(n||0).toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2});
   const propName=id=>props.find(p=>String(p.id)===String(id))?.name||String(id||'—');
@@ -1788,7 +1788,7 @@ function recon(){
   };
   ['rmProperty','rmTransactionMode','rmCheckinMode','rmBusinessMode','rmTransactionFrom','rmTransactionTo','rmCheckinFrom','rmCheckinTo','rmBusinessFrom','rmBusinessTo'].forEach(id=>$('#'+id).addEventListener('change',syncDateRanges));
   $('#txRefresh').onclick=loadTransactions;
-  $('#rmUploadButton').onclick=async()=>{
+  if(S.role==='admin')$('#rmUploadButton').onclick=async()=>{
     const file=$('#rmTransactionFile').files?.[0],propertyId=+$('#rmUploadProperty').value,property=props.find(p=>p.id===propertyId),button=$('#rmUploadButton'),msg=$('#rmUploadMessage');
     if(!file||!property){msg.textContent='Select a property and an Expanded Transaction Report first.';return;}
     if(S.role!=='admin'){msg.textContent='Only administrators can upload transaction data.';return;}
