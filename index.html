@@ -1957,6 +1957,7 @@ function api(){
         <button class="btn" id="cbBackendCheck" type="button">Check Supabase backend</button>
         <button class="btn" id="cbTestProperty" type="button">Test selected property</button>
         <button class="btn" id="cbPreviewProperty" type="button">Preview reservations · Read-only</button>
+        <button class="btn" id="cbImportStaging" type="button">Initial import · Staging only</button>
         <button class="btn" id="cbPreviewAll" type="button">Preview all verified properties</button>
       </div>
       <p id="cbBackendResult" class="note" role="status" aria-live="polite">Not tested in this session.</p>
@@ -1971,6 +1972,7 @@ function api(){
     </section>
     <section class="p">
       <h3>Synchronization status</h3>
+      <p class="note">Initial import writes only to the isolated, PII-minimized Cloudbeds reservation staging table. It does not replace manual uploads or write to production reporting tables.</p>
       <p class="note">Automated production synchronization remains disabled until endpoint permissions, field mapping, all-property coverage and report reconciliation are validated. Manual ADR, Reservations and Pace uploads remain active. Historical Pace snapshots will not be overwritten.</p>
       <button class="btn" disabled type="button">Production sync · Disabled pending validation</button>
     </section>`;
@@ -1991,6 +1993,26 @@ function api(){
       toast('Cloudbeds connection test passed.');
     }catch(err){output.textContent='Connection test failed: '+(err?.message||String(err));toast('Cloudbeds connection test failed.','error',6000);}
     finally{button.disabled=false;button.textContent='Test selected property';}
+  };
+  $('#cbImportStaging').onclick=async()=>{
+    const button=$('#cbImportStaging'),propertyId=selectedId();
+    button.disabled=true;button.textContent='Importing…';
+    let page=1,total=null,records=0,batches=0;
+    output.textContent='Starting JBH reservation import into isolated staging. Production reporting tables will not be changed.';
+    try{
+      while(batches<100){
+        const r=await cloudbedsAdminRequest({action:'sync_reservations_batch',hhg_property_id:propertyId,start_page:page,max_pages:5});
+        if(!r?.ok)throw Error(r?.error||'Staging import failed.');
+        records+=Number(r.rows_fetched||0);batches++;page=Number(r.next_page||page+Number(r.pages_fetched||0));total=r.total_records_reported??total;
+        output.textContent='Staging import in progress\nProperty: '+r.property+'\nPages processed: '+page-1+'\nRecords fetched this run: '+records+'\nCloudbeds total: '+(total??'not reported')+'\nBatches: '+batches+'\nDestination: '+r.destination+'\nProduction tables unchanged.';
+        if(r.done)break;
+        if(!r.pages_fetched)throw Error('No page progress returned; stopping to prevent an infinite loop.');
+      }
+      if(batches>=100)throw Error('Safety limit reached. Resume after reviewing the staging import status.');
+      output.textContent+='\n\n'+(total!==null&&records<total?'Import batch run ended; check staging count against Cloudbeds total.':'Staging import finished.')+'\nFetched this run: '+records+'\nCloudbeds reported total: '+(total??'unknown')+'\nNo production reporting tables were changed.';
+      toast('Cloudbeds staging import completed. Validate before production use.');
+    }catch(err){output.textContent+='\n\nImport stopped: '+(err?.message||String(err))+'\nFetched this run: '+records+'\nNo production reporting tables were changed.';toast('Staging import stopped. See details.','error',7000);}
+    finally{button.disabled=false;button.textContent='Initial import · Staging only';}
   };
   $('#cbPreviewProperty').onclick=async()=>{
     const button=$('#cbPreviewProperty');button.disabled=true;button.textContent='Previewing…';
