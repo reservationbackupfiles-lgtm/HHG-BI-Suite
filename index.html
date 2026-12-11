@@ -1994,8 +1994,12 @@ function api(){
         'Status counts across preview: '+JSON.stringify(preview.status_counts_across_preview||{}),
         'Field names: '+(preview.field_names||[]).join(', '),
         'Field type counts: '+JSON.stringify(preview.field_type_counts||{}),
+        'Candidate Cloudbeds → HHG field mapping (not yet written):',
+        JSON.stringify(preview.candidate_field_mapping||{},null,2),
+        'Normalized sample (up to 10 rows; guest details excluded):',
+        JSON.stringify(preview.normalized_sample||[],null,2),
         '',
-        'Read-only paginated preview only. Guest details and custom fields were not requested. No HHG database records were changed.'
+        'Read-only mapping preview only. Guest details and custom fields are excluded. No HHG database records were changed.'
       ].join('\n');
       toast('JBH reservations read-only preview passed.');
     }catch(e){
