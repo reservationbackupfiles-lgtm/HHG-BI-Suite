@@ -209,6 +209,82 @@ Deno.serve(async (req: Request) => {
       const status = String(record?.status ?? record?.reservationStatus ?? "unknown").toLowerCase(); statusCounts[status] = (statusCounts[status] ?? 0) + 1;
       if (record && typeof record === "object" && !Array.isArray(record)) for (const [key, value] of Object.entries(record)) { const type = value === null ? "null" : Array.isArray(value) ? "array" : typeof value; fieldTypes[key] ??= {}; fieldTypes[key][type] = (fieldTypes[key][type] ?? 0) + 1; }
     }
+    const detailSamples: any[] = [];
+    const detailErrors: string[] = [];
+    const detailCandidates = records.filter((record: any) => record?.reservationID).slice(0, 3);
+    for (const candidateRecord of detailCandidates) {
+      const reservationId = String(candidateRecord.reservationID);
+      try {
+        const detailUrl = new URL(CLOUDBEDS_BASE + "/getReservation");
+        detailUrl.searchParams.set("propertyID", String(mapping.cloudbeds_property_id));
+        detailUrl.searchParams.set("reservationID", reservationId);
+        const detailResponse = await fetch(detailUrl, {
+          method: "GET",
+          headers: { "accept": "application/json", "x-api-key": selectedCredential === "legacy_jbh" ? (Deno.env.get("CLOUDBEDS_JBH_API_KEY") || "") : (candidates.find((c: any) => c.source === selectedCredential)?.key || "") },
+          signal: AbortSignal.timeout(15000),
+        });
+        const detailRaw = await detailResponse.text();
+        let detailPayload: any;
+        try { detailPayload = detailRaw ? JSON.parse(detailRaw) : null; } catch { throw new Error("Non-JSON getReservation response."); }
+        if (!detailResponse.ok || detailPayload?.success === false) {
+          throw new Error("getReservation HTTP " + detailResponse.status + ": " + String(detailPayload?.message || detailPayload?.error || "Request failed").slice(0, 180));
+        }
+        const detail = detailPayload?.data && !Array.isArray(detailPayload.data) ? detailPayload.data : detailPayload;
+        const assigned = Array.isArray(detail?.assigned) ? detail.assigned : Array.isArray(detail?.rooms?.assigned) ? detail.rooms.assigned : [];
+        const unassigned = Array.isArray(detail?.unassigned) ? detail.unassigned : Array.isArray(detail?.rooms?.unassigned) ? detail.rooms.unassigned : [];
+        const balanceDetailed = detail?.balanceDetailed && typeof detail.balanceDetailed === "object" ? detail.balanceDetailed : {};
+        detailSamples.push({
+          reservation_ref: "…" + reservationId.slice(-4),
+          detail_field_names: Object.keys(detail || {}).filter((key: string) => !["guestName","guest","guestDetails","guestID","profileID","email","phone","address","customFields"].includes(key)).sort(),
+          total: asNumberOrNull(detail?.total),
+          balance: asNumberOrNull(detail?.balance),
+          paid: asNumberOrNull(detail?.paid ?? balanceDetailed?.paid),
+          balance_breakdown: {
+            keys: Object.keys(balanceDetailed).sort(),
+            subtotal: asNumberOrNull(balanceDetailed?.subTotal),
+            additional_items: asNumberOrNull(balanceDetailed?.additionalItems),
+            taxes_fees: asNumberOrNull(balanceDetailed?.taxesFees),
+            grand_total: asNumberOrNull(balanceDetailed?.grandTotal),
+            paid: asNumberOrNull(balanceDetailed?.paid),
+          },
+          assigned_room_count: assigned.length,
+          unassigned_room_count: unassigned.length,
+          room_array_field_names: [...new Set([...assigned, ...unassigned].flatMap((room: any) => Object.keys(room || {}).filter((key: string) => !/guest|name|email|phone/i.test(key))))].sort(),
+        });
+      } catch (error) {
+        detailErrors.push("…" + reservationId.slice(-4) + ": " + (error instanceof Error ? error.message : "Detail request failed"));
+      }
+    }
+
+    let rateDetailsSummary: any = { attempted: false, note: "Not requested." };
+    const rateIds = detailCandidates.map((record: any) => String(record.reservationID)).filter(Boolean);
+    if (rateIds.length) {
+      try {
+        const rateUrl = new URL(CLOUDBEDS_BASE + "/getReservationsWithRateDetails");
+        rateUrl.searchParams.set("propertyID", String(mapping.cloudbeds_property_id));
+        rateUrl.searchParams.set("reservationID", rateIds.join(","));
+        const rateResponse = await fetch(rateUrl, {
+          method: "GET",
+          headers: { "accept": "application/json", "x-api-key": candidates.find((c: any) => c.source === selectedCredential)?.key || Deno.env.get("CLOUDBEDS_JBH_API_KEY") || "" },
+          signal: AbortSignal.timeout(15000),
+        });
+        const rateRaw = await rateResponse.text();
+        let ratePayload: any;
+        try { ratePayload = rateRaw ? JSON.parse(rateRaw) : null; } catch { throw new Error("Non-JSON rate-details response."); }
+        if (!rateResponse.ok || ratePayload?.success === false) throw new Error("Rate details HTTP " + rateResponse.status + ": " + String(ratePayload?.message || ratePayload?.error || "Request failed").slice(0, 180));
+        const rateRows = extractReservations(ratePayload);
+        rateDetailsSummary = {
+          attempted: true,
+          success: true,
+          response_keys: Object.keys(ratePayload || {}),
+          records_returned: rateRows.length,
+          first_record_field_names: rateRows[0] && typeof rateRows[0] === "object" ? Object.keys(rateRows[0]).filter((key: string) => !/guest|name|email|phone/i.test(key)).sort() : [],
+          detailed_rates_count: rateRows.reduce((sum: number, row: any) => sum + (Array.isArray(row?.detailedRates) ? row.detailedRates.length : 0), 0),
+        };
+      } catch (error) {
+        rateDetailsSummary = { attempted: true, success: false, error: error instanceof Error ? error.message : "Rate-details request failed." };
+      }
+    }
     const fieldNames = Object.keys(fieldTypes).sort();
     const normalizeStatus = (value: unknown) => {
       const status = String(value ?? "unknown").trim().toLowerCase().replace(/[\s-]+/g, "_");
@@ -243,7 +319,7 @@ Deno.serve(async (req: Request) => {
       };
     });
 
-    return json({ ok: true, action: "preview_reservations", property: String(property.name || ""), cloudbeds_property_id: String(mapping.cloudbeds_property_id), credential_type: selectedCredential, preview: { page_size: pageSize, max_pages: maxPages, pages_fetched: pagesFetched, records_retrieved: records.length, total_records_reported: totalReported, remaining_records_estimate: totalReported === null ? null : Math.max(0, totalReported - records.length), preview_complete: totalReported !== null ? records.length >= totalReported : records.length < pageSize * maxPages, response_data_shape: responseShape, status_counts_across_preview: statusCounts, field_names: fieldNames, field_type_counts: fieldTypes, candidate_field_mapping: { reservation_ref: "reservationID (masked in preview)", booking_created_at: "dateCreated", last_modified_at: "dateModified", arrival_date: "startDate", departure_date: "endDate", reservation_status: "status (normalized)", adults: "adults", children: "children", balance: "balance", booking_channel: "sourceName" }, normalized_sample: safeSample }, note: "Read-only preview of up to 500 recent reservations across five pages. Guest details and custom fields were not requested. Only whitelisted, non-guest reservation fields for up to ten sample rows plus schema metadata and status counts are returned; no HHG database records were changed." });
+    return json({ ok: true, action: "preview_reservations", property: String(property.name || ""), cloudbeds_property_id: String(mapping.cloudbeds_property_id), credential_type: selectedCredential, preview: { page_size: pageSize, max_pages: maxPages, pages_fetched: pagesFetched, records_retrieved: records.length, total_records_reported: totalReported, remaining_records_estimate: totalReported === null ? null : Math.max(0, totalReported - records.length), preview_complete: totalReported !== null ? records.length >= totalReported : records.length < pageSize * maxPages, response_data_shape: responseShape, status_counts_across_preview: statusCounts, field_names: fieldNames, field_type_counts: fieldTypes, candidate_field_mapping: { reservation_ref: "reservationID (masked in preview)", booking_created_at: "dateCreated", last_modified_at: "dateModified", arrival_date: "startDate", departure_date: "endDate", reservation_status: "status (normalized)", adults: "adults", children: "children", balance: "balance", booking_channel: "sourceName" }, normalized_sample: safeSample, reservation_detail_samples: detailSamples, reservation_detail_errors: detailErrors, rate_details_summary: rateDetailsSummary }, note: "Read-only preview of up to 500 recent reservations plus up to three individual reservation detail and rate-detail lookups. Guest PII and custom fields are excluded from returned summaries; no HHG database records were changed." });
   }
   if (body.action === "save_mapping") {
     const propertyId = Number(body.hhg_property_id);
