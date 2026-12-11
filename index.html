@@ -1161,7 +1161,7 @@ async function start(user){
   // after the active-column migration, retry the legacy-safe role-only query.
   let {data:p, error:profileError} = await sb
     .from('profiles')
-    .select('role,active,view_from,view_to')
+    .select('role,active,view_from,view_to,first_name,last_name,employee_id')
     .eq('id', user.id)
     .maybeSingle();
 
@@ -1172,7 +1172,7 @@ async function start(user){
 
   if (activeColumnUnavailable) {
     console.warn('[HHG BI] Profile active-column lookup failed; retrying role-only lookup. Refresh the Supabase API schema cache to restore account-status checks.', profileError);
-    const fallback = await sb.from('profiles').select('role').eq('id', user.id).maybeSingle();
+    const fallback = await sb.from('profiles').select('role,first_name,last_name,employee_id').eq('id', user.id).maybeSingle();
     p = fallback.data ? {...fallback.data, active:true, view_from:null, view_to:null} : null;
     profileError = fallback.error;
   }
@@ -1192,7 +1192,9 @@ async function start(user){
 
   S.role = p?.role || 'viewer';
 
-  $('#me').textContent = user.email + ' (' + S.role + ')';
+  const profileName=[p?.first_name,p?.last_name].filter(Boolean).join(' ').trim();
+  const accountLabel=p?.employee_id?.trim() || profileName || user.email;
+  $('#me').textContent = accountLabel + ' (' + S.role + ')';
   $('#navAdmin').hidden = $('#navUsers').hidden = $('#navRecon').hidden = $('#navApi').hidden = $('#navRates').hidden = S.role !== 'admin';
 
   $('#acc').textContent =
@@ -2792,9 +2794,9 @@ async function users(){
     const fullName=[u.first_name,u.last_name].filter(Boolean).join(' ')||'Name not set';
     const empId=u.employee_id||'—';
     const actions=`<div class="user-actions"><button type="button" class="btn user-action-btn user-edit" data-user-id="${u.id}">Edit</button>${self?'<span class="mu">Current user</span>':`<button type="button" class="btn user-action-btn user-access ${active?'user-deactivate':'user-activate'}" data-user-id="${u.id}" data-active="${active}" data-email="${encodeURIComponent(fullName)}">${active?'Deactivate':'Reactivate'}</button>`}</div>`;
-    return [fullName,empId,u.email||'—',u.role||'viewer',active?`<span class="status-ok">Active</span>`:`<span class="status-error">Deactivated</span>`,actions];
+    return [fullName,empId,u.role||'viewer',active?`<span class="status-ok">Active</span>`:`<span class="status-error">Deactivated</span>`,actions];
   });
-  $('#view').innerHTML=`<div class="p users-card"><h3>Users and access</h3><p class="note">Edit employee name and Company ID. Email remains the login ID for now.</p><div class="user-table-wrap">${rows.length?tbl(['Employee name','Company ID','Email address','Role','Status','Action'],rows):'<p class="mu">No profiles found.</p>'}</div><p class="note">Deactivation preserves the account and its records but blocks future sign-ins. Reactivation restores access.</p><div class="user-edit-modal" id="userEditModal" hidden><div class="user-edit-backdrop" data-close-user-edit></div><section class="user-edit-card" role="dialog" aria-modal="true" aria-labelledby="userEditTitle"><div class="user-edit-head"><h3 id="userEditTitle">Edit employee details</h3><button type="button" class="user-edit-x" id="closeUserEdit" aria-label="Close">×</button></div><div class="user-edit-fields"><input type="hidden" id="editUserId"><div><label for="editUserFirst">First name</label><input id="editUserFirst" maxlength="80" placeholder="First name"></div><div><label for="editUserLast">Last name</label><input id="editUserLast" maxlength="80" placeholder="Last name"></div><div style="grid-column:1/-1"><label for="editUserEmployeeId">Company ID</label><input id="editUserEmployeeId" maxlength="40" placeholder="e.g. EP000546"></div><p id="editUserMessage" class="note"></p><div class="user-edit-actions"><button type="button" class="btn user-action-btn user-edit-cancel" id="cancelUserEdit">Cancel</button><button type="button" class="btn user-action-btn" id="saveUserProfile">Save changes</button></div></div></section></div></div>`;
+  $('#view').innerHTML=`<div class="p users-card"><h3>Users and access</h3><p class="note">Employee name is shown instead of email. Accounts with a Company ID use that ID as their account label. Email remains the login credential for now.</p><div class="user-table-wrap">${rows.length?tbl(['Employee name','Company ID','Role','Status','Action'],rows):'<p class="mu">No profiles found.</p>'}</div><p class="note">Deactivation preserves the account and its records but blocks future sign-ins. Reactivation restores access.</p><div class="user-edit-modal" id="userEditModal" hidden><div class="user-edit-backdrop" data-close-user-edit></div><section class="user-edit-card" role="dialog" aria-modal="true" aria-labelledby="userEditTitle"><div class="user-edit-head"><h3 id="userEditTitle">Edit employee details</h3><button type="button" class="user-edit-x" id="closeUserEdit" aria-label="Close">×</button></div><div class="user-edit-fields"><input type="hidden" id="editUserId"><div><label for="editUserFirst">First name</label><input id="editUserFirst" maxlength="80" placeholder="First name"></div><div><label for="editUserLast">Last name</label><input id="editUserLast" maxlength="80" placeholder="Last name"></div><div style="grid-column:1/-1"><label for="editUserEmployeeId">Company ID</label><input id="editUserEmployeeId" maxlength="40" placeholder="e.g. EP000546"></div><p id="editUserMessage" class="note"></p><div class="user-edit-actions"><button type="button" class="btn user-action-btn user-edit-cancel" id="cancelUserEdit">Cancel</button><button type="button" class="btn user-action-btn" id="saveUserProfile">Save changes</button></div></div></section></div></div>`;
   const view=$('#view');
   view.querySelectorAll('.user-access').forEach(btn=>btn.onclick=async()=>{
     const id=btn.dataset.userId,active=btn.dataset.active==='true',name=decodeURIComponent(btn.dataset.email||'this employee');
