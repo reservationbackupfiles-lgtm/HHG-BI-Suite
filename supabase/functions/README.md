@@ -10,6 +10,7 @@ The `cloudbeds-admin` Edge Function provides authenticated admin operations for 
 - `save_mapping`: saves a Cloudbeds Property ID as `pending`; rejects duplicate Cloudbeds IDs.
 - `verify_mapping`: checks the saved ID against Cloudbeds `getHotels`, compares the Cloudbeds property name with the HHG property name, and marks the mapping `verified` only when both checks pass.
 - `test_jbh`: backward-compatible read-only connection test for the existing JBH credential.
+- `preview_reservations`: retrieves at most five recent reservations for a verified property mapping, excludes guest details, returns response-shape/status metadata only, and does not write to HHG tables.
 
 Verification is generic and works for any current or future row in `public.properties`. It does not import reservations, ADR, Pace, folio, or other production data. Production synchronization remains disabled.
 
