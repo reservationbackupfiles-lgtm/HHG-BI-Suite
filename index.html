@@ -1295,7 +1295,9 @@ async function start(user){
   $('#me').textContent = accountLabel + ' (' + S.role + ')';
   // Admin-only account tools live in the account settings menu, not the main sidebar.
   $('#navAdmin').hidden = $('#navUsers').hidden = true;
-  $('#navRecon').hidden = $('#navApi').hidden = $('#navRates').hidden = S.role !== 'admin';
+  // Viewers may access Rate Management and Revenue Monitoring in read-only mode.
+  $('#navRates').hidden = $('#navRecon').hidden = false;
+  $('#navApi').hidden = S.role !== 'admin';
   document.querySelectorAll('.admin-only-menu').forEach(el=>el.hidden=S.role!=='admin');
 
   $('#acc').textContent =
@@ -1997,17 +1999,9 @@ function showUserManual(){
   $('#view').innerHTML=`<section class="p"><h3>HHG BI Suite – User Manual</h3><p class="note">Quick guide for authorized HHG users.</p><h4>1. Dashboard</h4><p>Review the group's operating performance using the available property, year, and month filters.</p><h4>2. Compare</h4><p>Compare selected reporting periods and property performance using the available filters.</p><h4>3. Pace</h4><p>Review room nights on the books by stay date and property. Pace is based on uploaded Cloudbeds Pace snapshots.</p><h4>4. Reservations</h4><p>Review reservations by booking date and current reservation status. This is a booking-date report, not a live inventory count.</p><h4>5. Cancellations</h4><p>Review cancellation activity using the uploaded cancellation report. Cancellation-date activity is separate from booking-date activity.</p><h4>6. Reports</h4><p>Open the Reports submenu to access standard reports and the Management Report Generator. Select All Properties or one property, set the reporting dates, generate the report, then export to Word or PDF.</p><h4>7. Upload &amp; Logs <small>(Administrators)</small></h4><p>Upload Cloudbeds report files for the selected property. Check Upload Logs to confirm whether each file was saved or returned an error.</p><h4>8. Users &amp; Access <small>(Administrators)</small></h4><p>Review employee accounts, update employee names and Company IDs, and deactivate or reactivate access when authorized. Deactivation preserves the account and its records.</p><h4>9. My Profile</h4><p>Click your account name at the bottom of the sidebar, choose My Profile, and update your name or password. Your login email is managed separately.</p><h4>10. Sign out</h4><p>Use the account menu and select Sign out when finished. Always sign out on shared computers.</p><p class="note">Data quality reminder: check upload logs and source report dates before using figures for management decisions. Missing uploads can result in incomplete reports.</p></section>`;
 }
 function managementReport(){ ManagementReport.render({S,props:S.props}); }
-const V = {dash, compare, pace, res, cancel, recon, reports, managementReport, admin, users, api, rates:()=>RateManagement.render({sb,props:S.props,userId:S.user?.id,email:S.user?.email})};
+const V = {dash, compare, pace, res, cancel, recon, reports, managementReport, admin, users, api, rates:()=>RateManagement.render({sb,props:S.props,userId:S.user?.id,email:S.user?.email,readOnly:S.role!=='admin'})};
 function show(v){
-  // Revenue Monitoring is restricted to authenticated admin users.
-  if ((v === 'recon' || v === 'rates') && S.role !== 'admin') {
-    S.view = 'dash';
-    charts.forEach(c=>c.destroy()); charts = [];
-    document.querySelectorAll('.nav').forEach(b => b.classList.toggle('on', b.dataset.v==='dash'));
-    $('#ttl').textContent = 'Access restricted';
-    $('#view').innerHTML = '<p class="mu">This page is available to administrators only.</p>';
-    return;
-  }
+  // Rate Management and Revenue Monitoring are available to viewers as read-only pages.
   if (!V[v]) return;
   S.view = v; charts.forEach(c=>c.destroy()); charts = [];
   document.querySelectorAll('.nav[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v===v));
@@ -2299,7 +2293,7 @@ function pace(){
     '<div class="c"><small>Room nights on the books</small><b>'+(monthRows.length?fmt(latestTotal):'–')+'</b><i>latest upload: '+latestText+'</i></div>'+
     '<div class="c"><small>Occupancy for the month</small><b>'+(monthRows.length?pct(capacity?latestTotal/capacity:NaN):'–')+'</b><i>of '+fmt(capacity)+' room nights</i></div>'+
     '<div class="c"><small>Added since the previous upload</small><b class="'+(added>=0?'up':'dn')+'">'+(comparable.length?sign(added)+fmt(Math.abs(added)):'–')+'</b><i>'+(comparable.length?fmt(prior)+' before (comparable properties)':'Need at least two snapshots')+'</i></div>'+
-    '<div class="c"><small>Missing uploads</small><b class="'+(missing?'dn':'')+'">'+missing+'</b><i>'+(missing?'Missing latest upload: '+props.filter(p=>!byProp.get(p.code).rows.some(r=>r.snapshot_date===latestUpload)).map(p=>p.code).join(', '):'All selected properties have a snapshot')+'</i></div></div>'+
+    (S.role==='admin'?'<div class="c"><small>Missing uploads</small><b class="'+(missing?'dn':'')+'">'+missing+'</b><i>'+(missing?'Missing latest upload: '+props.filter(p=>!byProp.get(p.code).rows.some(r=>r.snapshot_date===latestUpload)).map(p=>p.code).join(', '):'All selected properties have a snapshot')+'</i></div>':'')+'</div>'+
     '<div class="p"><h3>Room nights on the books for '+reportMonthLabel(stay)+', by upload day</h3>'+
     (monthRows.length?'<div class="daygrid-scroll"><table class="dm">'+head+'<tbody>'+body+'</tbody></table></div>'+
     '<p class="note">Pace is based on the Accommodations Booked values in each uploaded ADR report. Columns show each upload date in the current calendar month. The selected stay month controls the Accommodations Booked figures shown in those columns (including 2027 stay months). Past dates without a report are marked no upload; future upload dates remain blank. Each column is an upload date; values show total booked room nights and percentage of monthly room-night capacity. The bottom row shows the net increase or decrease since the previous available upload. Green = increase; red = decrease. A blank/no upload means no ADR file was recorded for that property and date.</p>':
