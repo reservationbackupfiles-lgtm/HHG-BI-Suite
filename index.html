@@ -2042,7 +2042,7 @@ function api(){
         r.error?'FAILED: '+r.error:'Credential: '+r.credential_type+' · Retrieved: '+r.records_retrieved+' · Reported total: '+(r.total_records_reported??'n/a')+' · Pages: '+r.pages_fetched+' · Complete: '+(r.preview_complete?'Yes':'No')+' · Statuses: '+JSON.stringify(r.status_counts),
         r.sample?'Sample rows (guest details excluded): '+JSON.stringify(r.sample):''
       ].filter(Boolean).join('\n')).join('\n\n')+'\n\nNo HHG database records were changed.';
-      toast('All verified property previews finished. Check each property's result.');
+      toast("All verified property previews finished. Check each property's result.");
     }catch(err){output.textContent='All-property preview could not run: '+(err?.message||String(err));toast('All-property preview failed.','error',6000);}
     finally{button.disabled=false;button.textContent='Preview all verified properties';}
   };
