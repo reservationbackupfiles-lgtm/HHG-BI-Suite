@@ -1187,7 +1187,7 @@ async function recordAuthActivity(action,user){
 }
 let cur = null;
 sb.auth.onAuthStateChange((event, s) => {
-  if(event==='SIGNED_IN'&&s?.user){setTimeout(()=>recordAuthActivity('login',s.user),0);}
+  if(event==='SIGNED_IN'&&s?.user){S.pendingLoginAuditUser=s.user;}
   if(event==='PASSWORD_RECOVERY' && s){cur=s.user.id;setTimeout(()=>showPasswordGate('recovery'),0);return;}
   if (!s){ cur=null; S.user=null; $('#app').hidden=true; $('#login').hidden=false; $('#passwordGate').hidden=true; $('#em').value='';$('#pw').value=''; return; }
   const meta=s.user.user_metadata||{};
@@ -1272,6 +1272,7 @@ async function start(user){
   const profileName=[p?.first_name,p?.last_name].filter(Boolean).join(' ').trim();
   const accountLabel=p?.employee_id?.trim() || profileName || user.email;
   S.profile={...(p||{})};
+  if(S.pendingLoginAuditUser?.id===user.id){S.pendingLoginAuditUser=null;setTimeout(()=>recordAuthActivity('login',user),0);}
   $('#me').textContent = accountLabel + ' (' + S.role + ')';
   // Admin-only account tools live in the account settings menu, not the main sidebar.
   $('#navAdmin').hidden = $('#navUsers').hidden = true;
@@ -2812,7 +2813,7 @@ async function loadAdminUsers(){
   const {data,error}=await sb.from('profiles').select('id,email,role').order('email');
   if(error){box.innerHTML=`<p class="err">${error.message}</p>`;return;}
   const rows=(data||[]).map(u=>[u.email||'—',`<select class="user-role" data-user-id="${u.id}" ${u.id===S.user.id?'disabled':''}><option value="admin" ${(u.role||'viewer')==='admin'?'selected':''}>Admin</option><option value="viewer" ${(u.role||'viewer')==='viewer'?'selected':''}>Viewer</option></select>`,u.id===S.user.id?'Current user':`<button type="button" class="btn user-save" data-user-id="${u.id}">Save role</button>`]);
-  box.innerHTML=`<div class="user-create"><h4>Add account</h4><div class="user-create-fields"><div><label for="newUserEmail">Email</label><input id="newUserEmail" type="email" placeholder="name@company.com" required></div><div><label for="newUserPassword">Temporary password</label><input id="newUserPassword" type="password" minlength="8" placeholder="At least 8 characters" required></div><div><label for="newUserRole">Role</label><select id="newUserRole"><option value="viewer">Viewer</option><option value="admin">Admin</option></select></div><button type="button" class="btn" id="createUser">Create account</button></div><p class="note">Creates the account and emails the temporary login credentials. Temporary password expires after 24 hours. User must change it at first login. Never put service-role or email-provider keys in this website.</p><p id="userActionMsg" class="note"></p></div><div class="user-table-wrap">${rows.length?tbl(['Email','Role','Action'],rows):'<p class="mu">No profiles found.</p>'}</div>`;
+  box.innerHTML=`<div class="user-create"><h4>Add account</h4><div class="user-create-fields"><div><label for="newUserEmail">Email</label><input id="newUserEmail" type="email" placeholder="name@company.com" required></div><div><label for="newUserPassword">Temporary password</label><input id="newUserPassword" type="password" minlength="8" placeholder="At least 8 characters" required></div><div><label for="newUserRole">Role</label><select id="newUserRole"><option value="viewer">Viewer</option><option value="admin">Admin</option></select></div><button type="button" class="btn" id="createUser">Create account</button></div><p class="note">Creates the account and emails the temporary login credentials. Temporary password expires after 24 hours. User must change it at first login. Never put service-role or email-provider keys in this website.</p><p id="userActionMsg" class="note"></p></div>`;
   box.querySelectorAll('.user-save').forEach(btn=>btn.onclick=async()=>{
     const id=btn.dataset.userId,sel=box.querySelector(`.user-role[data-user-id="${id}"]`),role=sel?.value;
     btn.disabled=true;btn.textContent='Saving…';
