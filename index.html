@@ -1199,9 +1199,10 @@ function showPasswordGate(mode='first-login'){
 async function recordAuthActivity(action,user){
   if(!user?.id)return;
   const profile=S.profile||{};
-  const employeeName=[profile.first_name,profile.last_name].filter(Boolean).join(' ')||null;
-  const payload={user_id:user.id,user_email:user.email||null,employee_name:employeeName,employee_id:profile.employee_id||null,action,details:{role:S.role||'viewer',source:'HHG BI Suite'}};
-  const {error}=await sb.from('activity_log').insert(payload);
+  const employeeName=[profile.first_name,profile.last_name].filter(Boolean).join(' ')||profile.full_name||null;
+  const details=JSON.stringify({role:S.role||profile.role||'viewer',source:'HHG BI Suite',employee_name:employeeName,employee_id:profile.employee_id||null});
+  const payload={user_id:user.id,user_email:user.email||null,action,details};
+  const {error}=await sb.from('user_activity_logs').insert(payload);
   if(error)console.warn('[HHG BI] Could not record authentication activity:',error.message);
 }
 let cur = null;
@@ -2811,13 +2812,14 @@ async function loadLog(){
 async function loadAuthActivity(date){
   const box=$('#authLogBox');if(!box)return;
   const start=date+'T00:00:00+08:00',end=addDay(date)+'T00:00:00+08:00';
-  const {data,error}=await sb.from('activity_log').select('created_at,user_email,employee_name,employee_id,action,details').gte('created_at',start).lt('created_at',end).order('created_at',{ascending:false}).limit(250);
-  if(error){box.innerHTML='<p class="err">Unable to load login activity: '+String(error.message||'')+'. Apply the activity_log SQL migration first.</p>';return;}
-  box.innerHTML=data.length?tbl(['Date / Time','Employee','Company ID','Email','Activity','Role'],data.map(r=>[
+  const {data,error}=await sb.from('user_activity_logs').select('created_at,user_email,action,details').in('action',['login','logout']).gte('created_at',start).lt('created_at',end).order('created_at',{ascending:false}).limit(250);
+  if(error){box.innerHTML='<p class="err">Unable to load login activity: '+String(error.message||'')+'</p>';return;}
+  const rows=(data||[]).map(r=>{let meta={};try{meta=JSON.parse(r.details||'{}');}catch(_){meta={};}return {...r,meta};});
+  box.innerHTML=rows.length?tbl(['Date / Time','Employee','Company ID','Email','Activity','Role'],rows.map(r=>[
     new Date(r.created_at).toLocaleString('en-PH',{year:'numeric',month:'short',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',timeZone:'Asia/Manila'}),
-    r.employee_name||'—',r.employee_id||'—',r.user_email||'—',
+    r.meta.employee_name||'—',r.meta.employee_id||'—',r.user_email||'—',
     r.action==='login'?'<span class="status-ok">Login</span>':'<span class="status-error">Logout</span>',
-    r.details?.role||'—'
+    r.meta.role||'—'
   ])):'<p class="mu">No login or logout activity recorded on this date.</p>';
 }
 
