@@ -211,7 +211,7 @@ Deno.serve(async (req: Request) => {
     }
     const fieldNames = Object.keys(fieldTypes).sort();
     const normalizeStatus = (value: unknown) => {
-      const status = String(value ?? "unknown").trim().toLowerCase().replace(/[\\s-]+/g, "_");
+      const status = String(value ?? "unknown").trim().toLowerCase().replace(/[\s-]+/g, "_");
       const aliases: Record<string, string> = {
         canceled: "cancelled",
         cancelled: "cancelled",
