@@ -11,7 +11,7 @@ function check(name, fn) {
     fn();
     checks.push({name, ok:true});
   } catch (error) {
-    checks.push({name, ok:false, error:error.message});
+    checks.push({name, ok:false, error:error.stack || error.message});
   }
 }
 
