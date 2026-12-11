@@ -1,6 +1,6 @@
 // HHG BI Suite — universal Cloudbeds admin, property mapping and verification
 // API credentials remain server-side in Supabase Edge Function secrets.
-// This function verifies mappings only; it does not synchronize production data.
+// This function verifies mappings and offers a bounded, read-only reservation preview; it does not synchronize production data.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
@@ -62,6 +62,35 @@ async function fetchHotels(apiKey: string) {
     if (hotels.length < pageSize) break;
   }
   return all;
+}
+function extractReservations(payload: any): any[] {
+  if (Array.isArray(payload?.data)) return payload.data;
+  if (Array.isArray(payload?.data?.reservations)) return payload.data.reservations;
+  if (Array.isArray(payload?.data?.items)) return payload.data.items;
+  if (Array.isArray(payload?.reservations)) return payload.reservations;
+  if (Array.isArray(payload?.items)) return payload.items;
+  return [];
+}
+function summarizeReservationPreview(payload: any) {
+  const reservations = extractReservations(payload);
+  const statuses: Record<string, number> = {};
+  for (const reservation of reservations) {
+    const status = String(reservation?.status ?? reservation?.reservationStatus ?? "unknown");
+    statuses[status] = (statuses[status] ?? 0) + 1;
+  }
+  const first = reservations[0];
+  return {
+    response_keys: payload && typeof payload === "object" ? Object.keys(payload) : [],
+    data_shape: Array.isArray(payload?.data) ? "data[]"
+      : Array.isArray(payload?.data?.reservations) ? "data.reservations[]"
+      : Array.isArray(payload?.data?.items) ? "data.items[]"
+      : Array.isArray(payload?.reservations) ? "reservations[]"
+      : Array.isArray(payload?.items) ? "items[]" : "unrecognized",
+    records_in_preview_page: reservations.length,
+    total_records_reported: Number(payload?.total ?? payload?.count ?? payload?.data?.total ?? payload?.data?.count ?? reservations.length),
+    status_counts_on_preview_page: statuses,
+    first_record_field_names: first && typeof first === "object" ? Object.keys(first) : [],
+  };
 }
 function credentialCandidates(hhgPropertyId: number, propertyName: string) {
   const candidates: { source: string; key: string }[] = [];
@@ -130,6 +159,90 @@ Deno.serve(async (req: Request) => {
     } catch (error) {
       return json({ stage: "cloudbeds_api", error: "Cloudbeds API test failed.", details: error instanceof Error ? error.message : "Request failed." }, 502);
     }
+  }
+
+  if (body.action === "preview_reservations") {
+    const propertyId = Number(body.hhg_property_id);
+    if (!Number.isInteger(propertyId) || propertyId <= 0) return json({ stage: "mapping_validation", error: "A valid HHG property ID is required." }, 400);
+
+    const { data: property, error: propertyError } = await adminClient
+      .from("properties").select("id, name").eq("id", propertyId).maybeSingle();
+    if (propertyError) return json({ stage: "property_validation", error: "Unable to load HHG property.", details: propertyError.message, code: propertyError.code }, 500);
+    if (!property) return json({ stage: "mapping_validation", error: "The selected HHG property does not exist." }, 404);
+
+    const { data: mapping, error: mappingError } = await adminClient
+      .from("cloudbeds_property_map")
+      .select("hhg_property_id, cloudbeds_property_id, mapping_status")
+      .eq("hhg_property_id", propertyId).maybeSingle();
+    if (mappingError) return json({ stage: "mapping_lookup", error: "Unable to load saved property mapping.", details: mappingError.message, code: mappingError.code }, 500);
+    if (!mapping?.cloudbeds_property_id || mapping.mapping_status !== "verified") {
+      return json({ stage: "mapping_validation", error: "Only a verified Cloudbeds property mapping can be previewed." }, 409);
+    }
+
+    const candidates = credentialCandidates(propertyId, String(property.name || ""));
+    if (!candidates.length) return json({
+      stage: "cloudbeds_credentials",
+      error: "No Cloudbeds API key is configured for this property.",
+      details: "Configure an authorized group key or the property-level key for this HHG property.",
+    }, 400);
+
+    let successfulPayload: any = null;
+    let usedCredential = "";
+    let lastError = "";
+    for (const candidate of candidates) {
+      try {
+        const endpoint = new URL(CLOUDBEDS_BASE + "/getReservations");
+        endpoint.searchParams.set("propertyID", String(mapping.cloudbeds_property_id));
+        endpoint.searchParams.set("pageNumber", "1");
+        endpoint.searchParams.set("pageSize", "5");
+        endpoint.searchParams.set("sortByRecent", "true");
+        endpoint.searchParams.set("includeGuestsDetails", "false");
+        endpoint.searchParams.set("includeCustomFields", "false");
+
+        const response = await fetch(endpoint, {
+          method: "GET",
+          headers: { "accept": "application/json", "x-api-key": candidate.key },
+          signal: AbortSignal.timeout(20000),
+        });
+        const raw = await response.text();
+        let payload: any;
+        try { payload = raw ? JSON.parse(raw) : null; }
+        catch { throw new Error("Cloudbeds returned a non-JSON reservations response."); }
+        if (!response.ok) {
+          const message = payload?.message || payload?.error || "Cloudbeds reservations request failed.";
+          throw new Error("Cloudbeds HTTP " + response.status + ": " + String(message).slice(0, 250));
+        }
+        if (payload?.success === false) {
+          throw new Error(String(payload?.message || payload?.error || "Cloudbeds rejected the reservations request.").slice(0, 250));
+        }
+        successfulPayload = payload;
+        usedCredential = candidate.source;
+        break;
+      } catch (error) {
+        lastError = error instanceof Error ? error.message : "Cloudbeds reservations request failed.";
+      }
+    }
+
+    if (!successfulPayload) {
+      const permissionHint = /403|scope|forbidden|unauthorized/i.test(lastError)
+        ? " Confirm that this API key has the read:reservation permission for JBH."
+        : "";
+      return json({
+        ok: false, stage: "cloudbeds_reservations",
+        error: "JBH reservations could not be retrieved.",
+        details: (lastError || "No authorized credential could read this property.") + permissionHint,
+        note: "Read-only preview. No HHG database records were changed.",
+      }, 502);
+    }
+
+    return json({
+      ok: true, action: "preview_reservations",
+      property: String(property.name || ""),
+      cloudbeds_property_id: String(mapping.cloudbeds_property_id),
+      credential_type: usedCredential,
+      preview: summarizeReservationPreview(successfulPayload),
+      note: "Read-only preview of up to five recent reservation records. Guest details were not requested and no HHG database records were changed.",
+    });
   }
 
   if (body.action === "save_mapping") {
@@ -263,7 +376,7 @@ Deno.serve(async (req: Request) => {
     });
   }
 
-  if (body.action !== "status") return json({ stage: "action", error: "Supported actions are status, save_mapping, verify_mapping and test_jbh." }, 400);
+  if (body.action !== "status") return json({ stage: "action", error: "Supported actions are status, save_mapping, verify_mapping, preview_reservations and test_jbh." }, 400);
 
   const { data: mappings, error: mappingError } = await adminClient
     .from("cloudbeds_property_map")
