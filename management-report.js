@@ -1,6 +1,6 @@
 (function(root){
  const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
- const num=v=>Number(v)||0, fmt=v=>Math.round(num(v)).toLocaleString('en-PH');
+ const displayCode=c=>({HPCL:'PCL',HNBR:'NBR',HNBG:'NBG',HNBV:'NBV'}[c]||c);\n const num=v=>Number(v)||0, fmt=v=>Math.round(num(v)).toLocaleString('en-PH');
  const php=v=>'₱'+num(v).toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2});
  const pct=v=>Number.isFinite(v)?(v*100).toFixed(1)+'%':'—';
  const iso=d=>d.toISOString().slice(0,10);
@@ -41,9 +41,9 @@
   const sources=group(d.conf,r=>r.source).map(x=>[x[0],fmt(x[1].length),fmt(sum(x[1],'room_nights'))]);
   const cancelByDate=group(d.cancels,r=>String(r.cancellation_date||'').slice(0,10)).map(x=>[x[0],fmt(x[1].length),fmt(sum(x[1],'room_nights'))]);
   const cancelSource=group(d.cancels,r=>r.source).map(x=>[x[0],fmt(x[1].length),fmt(sum(x[1],'room_nights'))]);
-  const cancelProp=d.propRows.map(x=>[x.code,x.name,fmt(x.cancelled),fmt(x.cancelledNights)]);
+  const cancelProp=d.propRows.map(x=>[displayCode(x.code),x.name,fmt(x.cancelled),fmt(x.cancelledNights)]);
   const stayMonths=d.stayMonth.map(x=>[x[0]||'Unknown',fmt(x[1].length),fmt(sum(x[1],'room_nights'))]);
-  const prop=d.propRows.map(x=>[x.code,x.name,fmt(x.rn),fmt(x.cap),pct(x.occ)]);
+  const prop=d.propRows.map(x=>[displayCode(x.code),x.name,fmt(x.rn),fmt(x.cap),pct(x.occ)]);
   const weekly=d.weekly.map(x=>[x.period,fmt(x.rn),fmt(x.cap),pct(x.occ)]);
   const monthly=d.monthly.map(x=>[x.month,fmt(x.rn),fmt(x.cap),pct(x.occ),fmt(x.confirmedNights)]);
   const sec=(title,body)=>'<section class="mr-section"><h2>'+title+'</h2>'+body+'</section>';
@@ -51,7 +51,7 @@
   const sections=[
    sec('1. Current Booking Position','<p>Stay dates: '+esc(d.from)+' to '+esc(d.to)+'. Property: '+esc(property)+'.</p>'+kpi+table(['Code','Property','Room Nights','Capacity','Occupancy'],prop)),
    sec('2. Forward Booking Outlook','<p>Stay-date pace within the selected report period.</p>'+table(['Stay Month','Room Nights','Capacity','Occupancy','Confirmed Booking RN'],monthly)+table(['Period','Room Nights','Capacity','Occupancy'],weekly)+'<h3>Property-Level Forward Bookings</h3>'+table(['Code','Property','Room Nights','Capacity','Occupancy'],prop)),
-   sec('3. Reservation Activity – Booking Dates','<p>Reservations created from '+esc(d.from)+' to '+esc(d.to)+'. This is a booking-date export, grouped by current reservation status.</p>'+table(['Current Status','Reservations','Room Nights'],statuses)+'<h3>Confirmed Booking Production by Property</h3>'+table(['Code','Property','Confirmed Reservations','Room Nights'],d.propRows.map(x=>[x.code,x.name,fmt(x.confirmed),fmt(x.confirmedNights)]))+'<h3>Booking Source – Confirmed Reservations</h3>'+table(['Booking Source','Reservations','Room Nights'],sources)),
+   sec('3. Reservation Activity – Booking Dates','<p>Reservations created from '+esc(d.from)+' to '+esc(d.to)+'. This is a booking-date export, grouped by current reservation status.</p>'+table(['Current Status','Reservations','Room Nights'],statuses)+'<h3>Confirmed Booking Production by Property</h3>'+table(['Code','Property','Confirmed Reservations','Room Nights'],d.propRows.map(x=>[displayCode(x.code),x.name,fmt(x.confirmed),fmt(x.confirmedNights)]))+'<h3>Booking Source – Confirmed Reservations</h3>'+table(['Booking Source','Reservations','Room Nights'],sources)),
    sec('4. Cancellation Update','<p>Cancellation-date records from '+esc(d.from)+' to '+esc(d.to)+', regardless of original booking date.</p>'+table(['Cancellation Date','Cancelled Reservations','Cancelled Room Nights'],cancelByDate)+'<h3>Cancellation Summary by Property</h3>'+table(['Code','Property','Cancellations','Cancelled Room Nights'],cancelProp)+'<h3>Cancellation Source</h3>'+table(['Booking Source / OTA','Cancellations','Cancelled Room Nights'],cancelSource)+'<h3>Cancellation Window</h3><p>Days between cancellation date and scheduled check-in date.</p>'+table(['Cancellation Window','Cancellations','Cancelled Room Nights'],d.windowRows.map(x=>[x.label,fmt(x.count),fmt(x.nights)]))+'<h3>Cancelled Stay Month</h3>'+table(['Check-in Month','Cancelled Reservations','Cancelled Room Nights'],stayMonths)),
    sec('5. Management Focus','<ul><li>Current occupancy is '+pct(d.occupancy)+' with '+fmt(Math.max(0,d.capacity-d.rn))+' room nights remaining.</li><li>Protect ADR while targeting remaining one-night gaps and low-occupancy dates.</li><li>Monitor booking-source production and cancellations separately; booking-date and cancellation-date records are different report populations.</li></ul>'),
    sec('6. Revenue Overview','<p>Revenue figures are shown separately by source and are not combined.</p>'+table(['Period / Measure','Amount','Basis'],[['ADR Room Revenue',php(d.adrRevenue),'Monthly ADR uploads overlapping report period'],['Weighted ADR',php(d.weightedAdr),fmt(d.adrSold)+' room nights in ADR source'],['Confirmed Reservation Revenue',php(d.revenue),'Confirmed booking-date records created in report period']]))
