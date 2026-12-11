@@ -84,3 +84,7 @@ The existing manual CSV/XLSX importer and Pace/ADR/Reservations reporting workfl
 
 ### Reservation mapping preview
 The read-only reservation preview returns up to ten normalized sample rows using a strict whitelist: masked reservation reference, created/modified timestamps, arrival/departure dates, normalized status, adult/child counts, balance, and booking channel. Guest names, guest IDs, profiles, third-party identifiers, and custom fields are not returned. Candidate field mappings are illustrative only and are not written to any HHG table.
+
+
+### Reservation financial and room detail preview
+The bounded read-only preview additionally calls `getReservation` for up to three recent reservations and `getReservationsWithRateDetails` for the same sample IDs. It returns only whitelisted financial totals/balance breakdown keys, room allocation counts and non-guest room field names, plus rate-detail response metadata. Guest PII and custom-field values are not returned. No HHG database writes are performed.
