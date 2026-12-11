@@ -210,7 +210,40 @@ Deno.serve(async (req: Request) => {
       if (record && typeof record === "object" && !Array.isArray(record)) for (const [key, value] of Object.entries(record)) { const type = value === null ? "null" : Array.isArray(value) ? "array" : typeof value; fieldTypes[key] ??= {}; fieldTypes[key][type] = (fieldTypes[key][type] ?? 0) + 1; }
     }
     const fieldNames = Object.keys(fieldTypes).sort();
-    return json({ ok: true, action: "preview_reservations", property: String(property.name || ""), cloudbeds_property_id: String(mapping.cloudbeds_property_id), credential_type: selectedCredential, preview: { page_size: pageSize, max_pages: maxPages, pages_fetched: pagesFetched, records_retrieved: records.length, total_records_reported: totalReported, remaining_records_estimate: totalReported === null ? null : Math.max(0, totalReported - records.length), preview_complete: totalReported !== null ? records.length >= totalReported : records.length < pageSize * maxPages, response_data_shape: responseShape, status_counts_across_preview: statusCounts, field_names: fieldNames, field_type_counts: fieldTypes }, note: "Read-only preview of up to 500 recent reservations across five pages. Guest details and custom fields were not requested. Only schema metadata and status counts are returned; no HHG database records were changed." });
+    const normalizeStatus = (value: unknown) => {
+      const status = String(value ?? "unknown").trim().toLowerCase().replace(/[\\s-]+/g, "_");
+      const aliases: Record<string, string> = {
+        canceled: "cancelled",
+        cancelled: "cancelled",
+        confirmed: "confirmed",
+        "checked_in": "checked_in",
+        "checked_out": "checked_out",
+        "no_show": "no_show",
+      };
+      return aliases[status] || status || "unknown";
+    };
+    const asNumberOrNull = (value: unknown) => {
+      if (value === null || value === undefined || value === "") return null;
+      const number = Number(value);
+      return Number.isFinite(number) ? number : null;
+    };
+    const safeSample = records.slice(0, 10).map((record: any) => {
+      const reservationId = String(record?.reservationID ?? "");
+      return {
+        reservation_ref: reservationId ? "…"+reservationId.slice(-4) : null,
+        booking_created_at: record?.dateCreated ?? null,
+        last_modified_at: record?.dateModified ?? null,
+        arrival_date: record?.startDate ?? null,
+        departure_date: record?.endDate ?? null,
+        reservation_status: normalizeStatus(record?.status ?? record?.reservationStatus),
+        adults: asNumberOrNull(record?.adults),
+        children: asNumberOrNull(record?.children),
+        balance: asNumberOrNull(record?.balance),
+        booking_channel: record?.sourceName ?? null,
+      };
+    });
+
+    return json({ ok: true, action: "preview_reservations", property: String(property.name || ""), cloudbeds_property_id: String(mapping.cloudbeds_property_id), credential_type: selectedCredential, preview: { page_size: pageSize, max_pages: maxPages, pages_fetched: pagesFetched, records_retrieved: records.length, total_records_reported: totalReported, remaining_records_estimate: totalReported === null ? null : Math.max(0, totalReported - records.length), preview_complete: totalReported !== null ? records.length >= totalReported : records.length < pageSize * maxPages, response_data_shape: responseShape, status_counts_across_preview: statusCounts, field_names: fieldNames, field_type_counts: fieldTypes, candidate_field_mapping: { reservation_ref: "reservationID (masked in preview)", booking_created_at: "dateCreated", last_modified_at: "dateModified", arrival_date: "startDate", departure_date: "endDate", reservation_status: "status (normalized)", adults: "adults", children: "children", balance: "balance", booking_channel: "sourceName" }, normalized_sample: safeSample }, note: "Read-only preview of up to 500 recent reservations across five pages. Guest details and custom fields were not requested. Only whitelisted, non-guest reservation fields for up to ten sample rows plus schema metadata and status counts are returned; no HHG database records were changed." });
   }
   if (body.action === "save_mapping") {
     const propertyId = Number(body.hhg_property_id);
