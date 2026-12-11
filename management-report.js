@@ -1,6 +1,7 @@
 (function(root){
  const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
- const displayCode=c=>({HPCL:'PCL',HNBR:'NBR',HNBG:'NBG',HNBV:'NBV'}[c]||c);\n const num=v=>Number(v)||0, fmt=v=>Math.round(num(v)).toLocaleString('en-PH');
+ const displayCode=c=>({HPCL:'PCL',HNBR:'NBR',HNBG:'NBG',HNBV:'NBV'}[c]||c);
+ const num=v=>Number(v)||0, fmt=v=>Math.round(num(v)).toLocaleString('en-PH');
  const php=v=>'₱'+num(v).toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2});
  const pct=v=>Number.isFinite(v)?(v*100).toFixed(1)+'%':'—';
  const iso=d=>d.toISOString().slice(0,10);
