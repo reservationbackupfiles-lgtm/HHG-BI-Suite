@@ -1,54 +1,77 @@
 # Supabase Edge Functions
 
-## Cloudbeds preparation
+## Cloudbeds admin integration
 
-The `cloudbeds-admin` function currently exposes an admin-authenticated **status-only** action. It verifies the signed-in Supabase user and checks the user's `profiles.role` before reading integration setup metadata.
+The `cloudbeds-admin` Edge Function provides authenticated admin operations for Cloudbeds connection checks and universal HHG property mapping. Cloudbeds credentials are read only from Supabase Edge Function secrets. They are never returned to the browser.
 
-It does not call Cloudbeds, validate an API key, import records, or write to production revenue/reservation tables.
+### Supported actions
+
+- `status`: reads current mappings and latest sync status; makes no Cloudbeds request.
+- `save_mapping`: saves a Cloudbeds Property ID as `pending`; rejects duplicate Cloudbeds IDs.
+- `verify_mapping`: checks the saved ID against Cloudbeds `getHotels`, compares the Cloudbeds property name with the HHG property name, and marks the mapping `verified` only when both checks pass.
+- `test_jbh`: backward-compatible read-only connection test for the existing JBH credential.
+
+Verification is generic and works for any current or future row in `public.properties`. It does not import reservations, ADR, Pace, folio, or other production data. Production synchronization remains disabled.
+
+### Credential resolution
+
+Configure one of the following in Supabase Edge Function Secrets:
+
+1. **Group-level key (preferred when Cloudbeds has authorized group access):**
+   `CLOUDBEDS_GROUP_API_KEY`
+
+2. **Property-level key (one secret per HHG property database ID):**
+   `CLOUDBEDS_PROPERTY_API_KEY_<HHG_PROPERTY_DATABASE_ID>`
+
+   Example secret name format: `CLOUDBEDS_PROPERTY_API_KEY_12`. Replace `12` with the actual numeric `properties.id` for that property. Adding a new property does not require code changes; configure its secret if it uses a separate property-level API key.
+
+3. **Legacy JBH compatibility:**
+   `CLOUDBEDS_JBH_API_KEY` remains supported for the existing J Boutique Hotel setup.
+
+The verifier tries the group key, then the matching property-level key, and the legacy JBH key only for J Boutique Hotel. A group key works across properties only if Cloudbeds has explicitly enabled group/organization access for that credential. A property-level key normally exposes only the property that authorized it.
+
+Cloudbeds API keys are sent server-to-server in the `x-api-key` header. Do not put API keys, Client Secrets, or the Supabase service-role key in GitHub, frontend code, SQL, screenshots, or chat.
+
+### Set secrets
+
+Run locally in a trusted terminal after linking the correct Supabase project. Do not paste actual secret values into this repository.
+
+Group-level example:
+
+```bash
+supabase secrets set CLOUDBEDS_GROUP_API_KEY="YOUR_GROUP_API_KEY"
+```
+
+Property-level example:
+
+```bash
+supabase secrets set CLOUDBEDS_PROPERTY_API_KEY_12="YOUR_PROPERTY_API_KEY"
+```
+
+The names and values above are examples. Use the actual property database ID from `public.properties`.
 
 ### Deploy
 
-From the repository root, after linking the correct Supabase project:
+After reviewing and merging the code into the deployment branch, link the correct Supabase project and deploy the Edge Function:
 
 ```bash
 supabase login
-supabase link --project-ref ueflhrlvclewvcfbnkmx
-supabase db push
+supabase link --project-ref YOUR_SUPABASE_PROJECT_REF
 supabase functions deploy cloudbeds-admin
 ```
 
-Do not run these commands against another project. Review the migration before applying it.
+Do not run deployment commands against an unconfirmed project. This code update does not itself deploy the function to Supabase. No database migration is required for the verification action because the existing mapping table already contains `mapping_status`, `verified_at`, and `verified_by`.
 
-### Secrets
+### Verification behavior and safety
 
-The function uses Supabase's built-in `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` environment variables. Do not add the service-role key to GitHub, `config.js`, SQL files, or chat.
+- The signed-in user must be authenticated and have `profiles.role = 'admin'`.
+- The saved Cloudbeds ID must appear in the Cloudbeds account accessible to one of the configured credentials.
+- The returned Cloudbeds property name must match the HHG property name (allowing a longer Cloudbeds name that includes the HHG name, such as a city suffix).
+- Failed or mismatched verification leaves the mapping `pending`; it is not eligible for synchronization.
+- Re-verification first clears the prior verified state, preventing stale verification from surviving a failed check.
+- Verification attempts are recorded in `cloudbeds_sync_log`.
+- The Cloudbeds `getHotels` list is read with pagination; no production data is changed.
 
-When Cloudbeds issues credentials, store them as Edge Function secrets, for example:
+### Existing manual workflow
 
-```bash
-supabase secrets set CLOUDBEDS_API_KEY="(paste locally in your terminal; never commit)"
-```
-
-The placeholder above is documentation only. Do not execute it with the literal placeholder value.
-
-### Invoke
-
-Authenticated admin request body:
-
-```json
-{ "action": "status" }
-```
-
-The function reports whether the secret exists, mapping rows, and the latest sync log. It never returns secret values.
-
-### Before enabling a real Cloudbeds connection
-
-- Confirm the current Cloudbeds authentication method, base URL, scopes, and group/property authorization.
-- Confirm all nine Cloudbeds property IDs and reconcile the HHG property-code discrepancies first.
-- Implement and test a read-only property discovery call.
-- Add endpoint-specific sync functions only after confirming response schemas, pagination, date semantics, and stable source IDs.
-- Reconcile API results against manual exports before production writes.
- 
-### Admin property mapping management
-
-The `cloudbeds-admin` function also supports the authenticated admin action `save_mapping`. It validates the selected HHG `properties.id`, then inserts/updates the Cloudbeds ID as `pending`. A blank Cloudbeds ID clears that mapping. Duplicate Cloudbeds IDs are rejected by the database unique constraint. The UI never marks a mapping verified; verification must happen against actual Cloudbeds API property data before any synchronization.
+The existing manual CSV/XLSX importer and Pace/ADR/Reservations reporting workflow remain unchanged. Do not enable automated synchronization until endpoint scopes, field mappings, date semantics, stable identifiers, and totals have been reconciled against Cloudbeds exports.

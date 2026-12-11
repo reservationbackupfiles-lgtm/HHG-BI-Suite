@@ -1,5 +1,6 @@
-// HHG BI Suite — Cloudbeds admin/status and property mapping
-// No Cloudbeds API calls or production synchronization are enabled.
+// HHG BI Suite — universal Cloudbeds admin, property mapping and verification
+// API credentials remain server-side in Supabase Edge Function secrets.
+// This function verifies mappings only; it does not synchronize production data.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
@@ -8,12 +9,80 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
+const CLOUDBEDS_BASE = "https://api.cloudbeds.com/api/v1.3";
 
 function json(body: Record<string, unknown>, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
+}
+function normalizeName(value: unknown) {
+  return String(value ?? "").toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, " ").trim().replace(/\s+/g, " ");
+}
+function namesMatch(hhgName: string, cloudbedsName: string) {
+  const a = normalizeName(hhgName);
+  const b = normalizeName(cloudbedsName);
+  if (!a || !b) return false;
+  return a === b || (Math.min(a.length, b.length) >= 8 && (a.includes(b) || b.includes(a)));
+}
+function extractHotels(payload: any): any[] {
+  if (Array.isArray(payload)) return payload;
+  if (Array.isArray(payload?.data)) return payload.data;
+  if (Array.isArray(payload?.data?.hotels)) return payload.data.hotels;
+  if (Array.isArray(payload?.hotels)) return payload.hotels;
+  if (Array.isArray(payload?.results)) return payload.results;
+  return [];
+}
+async function fetchHotels(apiKey: string) {
+  const all: any[] = [];
+  const pageSize = 50;
+  for (let pageNumber = 1; pageNumber <= 20; pageNumber++) {
+    const url = new URL(CLOUDBEDS_BASE + "/getHotels");
+    url.searchParams.set("pageNumber", String(pageNumber));
+    url.searchParams.set("pageSize", String(pageSize));
+    const response = await fetch(url, {
+      method: "GET",
+      headers: { "accept": "application/json", "x-api-key": apiKey },
+      signal: AbortSignal.timeout(15000),
+    });
+    const raw = await response.text();
+    let payload: any;
+    try { payload = raw ? JSON.parse(raw) : null; }
+    catch { throw new Error("Cloudbeds returned a non-JSON response."); }
+    if (!response.ok) {
+      const message = payload?.message || payload?.error || "Cloudbeds API request failed.";
+      throw new Error("Cloudbeds HTTP " + response.status + ": " + String(message).slice(0, 300));
+    }
+    if (payload?.success === false) {
+      throw new Error(String(payload?.message || payload?.error || "Cloudbeds rejected the request.").slice(0, 300));
+    }
+    const hotels = extractHotels(payload);
+    all.push(...hotels);
+    if (hotels.length < pageSize) break;
+  }
+  return all;
+}
+function credentialCandidates(hhgPropertyId: number, propertyName: string) {
+  const candidates: { source: string; key: string }[] = [];
+  const groupKey = Deno.env.get("CLOUDBEDS_GROUP_API_KEY");
+  if (groupKey) candidates.push({ source: "group", key: groupKey });
+  const propertyKey = Deno.env.get("CLOUDBEDS_PROPERTY_API_KEY_" + hhgPropertyId);
+  if (propertyKey) candidates.push({ source: "property", key: propertyKey });
+  // Backward compatibility for the already-configured first JBH test credential.
+  if (normalizeName(propertyName).includes("j boutique hotel")) {
+    const legacyJbhKey = Deno.env.get("CLOUDBEDS_JBH_API_KEY");
+    if (legacyJbhKey) candidates.push({ source: "legacy_jbh", key: legacyJbhKey });
+  }
+  return candidates;
+}
+function anyCredentialConfigured() {
+  const env = Deno.env.toObject();
+  return Object.keys(env).some((key) =>
+    key === "CLOUDBEDS_GROUP_API_KEY" ||
+    key === "CLOUDBEDS_JBH_API_KEY" ||
+    key.startsWith("CLOUDBEDS_PROPERTY_API_KEY_")
+  );
 }
 
 Deno.serve(async (req: Request) => {
@@ -50,60 +119,24 @@ Deno.serve(async (req: Request) => {
 
   if (body.action === "test_jbh") {
     const apiKey = Deno.env.get("CLOUDBEDS_JBH_API_KEY");
-    if (!apiKey) {
-      return json({ stage: "cloudbeds_credentials", error: "JBH API key is not configured in Supabase Edge Function Secrets." }, 500);
-    }
-
-    let cloudbedsResponse: Response;
+    if (!apiKey) return json({ stage: "cloudbeds_credentials", error: "JBH API key is not configured in Supabase Edge Function Secrets." }, 500);
     try {
-      cloudbedsResponse = await fetch("https://api.cloudbeds.com/api/v1.3/getHotels?pageNumber=1&pageSize=50", {
-        method: "GET",
-        headers: {
-          "accept": "application/json",
-          "x-api-key": apiKey,
-        },
-        signal: AbortSignal.timeout(15000),
+      const hotels = await fetchHotels(apiKey);
+      return json({
+        ok: true, action: "test_jbh", cloudbeds_status: 200,
+        cloudbeds_data: { data: hotels },
+        note: "Connection test only. No HHG database records were changed.",
       });
     } catch (error) {
-      return json({
-        stage: "cloudbeds_network",
-        error: "Unable to reach Cloudbeds API.",
-        details: error instanceof Error ? error.message : "Network request failed.",
-      }, 502);
+      return json({ stage: "cloudbeds_api", error: "Cloudbeds API test failed.", details: error instanceof Error ? error.message : "Request failed." }, 502);
     }
-
-    const responseText = await cloudbedsResponse.text();
-    let cloudbedsData: unknown;
-    try { cloudbedsData = responseText ? JSON.parse(responseText) : null; }
-    catch { cloudbedsData = { raw_response: responseText.slice(0, 1000) }; }
-
-    if (!cloudbedsResponse.ok) {
-      return json({
-        stage: "cloudbeds_api",
-        error: "Cloudbeds rejected the JBH API request.",
-        cloudbeds_status: cloudbedsResponse.status,
-        cloudbeds_response: cloudbedsData,
-      }, 502);
-    }
-
-    return json({
-      ok: true,
-      action: "test_jbh",
-      property_test: "Cloudbeds API responded successfully using the JBH API key.",
-      cloudbeds_status: cloudbedsResponse.status,
-      cloudbeds_data: cloudbedsData,
-      note: "Connection test only. No HHG database records were inserted or updated.",
-    });
   }
 
   if (body.action === "save_mapping") {
     const propertyId = Number(body.hhg_property_id);
     const cloudbedsId = String(body.cloudbeds_property_id ?? "").trim();
     const cloudbedsName = String(body.cloudbeds_property_name ?? "").trim() || null;
-
-    if (!Number.isInteger(propertyId) || propertyId <= 0) {
-      return json({ stage: "mapping_validation", error: "A valid HHG property ID is required." }, 400);
-    }
+    if (!Number.isInteger(propertyId) || propertyId <= 0) return json({ stage: "mapping_validation", error: "A valid HHG property ID is required." }, 400);
 
     const { data: property, error: propertyError } = await adminClient
       .from("properties").select("id").eq("id", propertyId).maybeSingle();
@@ -111,61 +144,141 @@ Deno.serve(async (req: Request) => {
     if (!property) return json({ stage: "mapping_validation", error: "The selected HHG property does not exist." }, 404);
 
     if (!cloudbedsId) {
-      const { error: deleteError } = await adminClient
-        .from("cloudbeds_property_map").delete().eq("hhg_property_id", propertyId);
+      const { error: deleteError } = await adminClient.from("cloudbeds_property_map").delete().eq("hhg_property_id", propertyId);
       if (deleteError) return json({ stage: "mapping_delete", error: "Unable to clear property mapping.", details: deleteError.message, code: deleteError.code }, 500);
       return json({ ok: true, action: "mapping_cleared", hhg_property_id: propertyId });
     }
-
-    const { data: saved, error: saveError } = await adminClient
-      .from("cloudbeds_property_map")
-      .upsert({
-        hhg_property_id: propertyId,
-        cloudbeds_property_id: cloudbedsId,
-        cloudbeds_property_name: cloudbedsName,
-        mapping_status: "pending",
-        verified_at: null,
-        verified_by: null,
-        updated_at: new Date().toISOString(),
-      }, { onConflict: "hhg_property_id" })
-      .select("hhg_property_id, cloudbeds_property_id, cloudbeds_property_name, mapping_status")
-      .single();
-
+    const { data: saved, error: saveError } = await adminClient.from("cloudbeds_property_map").upsert({
+      hhg_property_id: propertyId, cloudbeds_property_id: cloudbedsId,
+      cloudbeds_property_name: cloudbedsName, mapping_status: "pending",
+      verified_at: null, verified_by: null, updated_at: new Date().toISOString(),
+    }, { onConflict: "hhg_property_id" })
+      .select("hhg_property_id, cloudbeds_property_id, cloudbeds_property_name, mapping_status").single();
     if (saveError) {
       const duplicate = saveError.code === "23505";
-      return json({
-        stage: "mapping_save",
-        error: duplicate ? "That Cloudbeds property ID is already assigned to another HHG property." : "Unable to save property mapping.",
-        details: saveError.message,
-        code: saveError.code,
-      }, duplicate ? 409 : 500);
+      return json({ stage: "mapping_save", error: duplicate ? "That Cloudbeds property ID is already assigned to another HHG property." : "Unable to save property mapping.", details: saveError.message, code: saveError.code }, duplicate ? 409 : 500);
     }
-    return json({ ok: true, action: "mapping_saved", mapping: saved, note: "Saved as pending. It is not verified until confirmed against Cloudbeds API property data." });
+    return json({ ok: true, action: "mapping_saved", mapping: saved, note: "Saved as pending. Verify against Cloudbeds before synchronization." });
   }
 
-  if (body.action !== "status") {
-    return json({ stage: "action", error: "Supported actions are status and save_mapping." }, 400);
+  if (body.action === "verify_mapping") {
+    const propertyId = Number(body.hhg_property_id);
+    if (!Number.isInteger(propertyId) || propertyId <= 0) return json({ stage: "mapping_validation", error: "A valid HHG property ID is required." }, 400);
+
+    const { data: property, error: propertyError } = await adminClient
+      .from("properties").select("id, name").eq("id", propertyId).maybeSingle();
+    if (propertyError) return json({ stage: "property_validation", error: "Unable to load HHG property.", details: propertyError.message, code: propertyError.code }, 500);
+    if (!property) return json({ stage: "mapping_validation", error: "The selected HHG property does not exist." }, 404);
+
+    const { data: mapping, error: mappingError } = await adminClient
+      .from("cloudbeds_property_map")
+      .select("hhg_property_id, cloudbeds_property_id, cloudbeds_property_name, mapping_status")
+      .eq("hhg_property_id", propertyId).maybeSingle();
+    if (mappingError) return json({ stage: "mapping_lookup", error: "Unable to load saved mapping.", details: mappingError.message, code: mappingError.code }, 500);
+    if (!mapping?.cloudbeds_property_id) return json({ stage: "mapping_validation", error: "Save a Cloudbeds Property ID before verification." }, 400);
+
+    // A re-check must never leave a stale verified status behind after a failed validation.
+    const { error: resetError } = await adminClient.from("cloudbeds_property_map").update({
+      mapping_status: "pending", verified_at: null, verified_by: null,
+      updated_at: new Date().toISOString(),
+    }).eq("hhg_property_id", propertyId);
+    if (resetError) return json({ stage: "mapping_reset", error: "Unable to reset mapping before verification.", details: resetError.message, code: resetError.code }, 500);
+
+    const candidates = credentialCandidates(propertyId, String(property.name || ""));
+    if (!candidates.length) return json({
+      stage: "cloudbeds_credentials",
+      error: "No Cloudbeds API key is configured for this property.",
+      details: "Configure CLOUDBEDS_GROUP_API_KEY or CLOUDBEDS_PROPERTY_API_KEY_" + propertyId + " in Supabase Edge Function Secrets.",
+    }, 400);
+
+    let matchedHotel: any = null;
+    let usedCredential = "";
+    let lastError = "";
+    for (const candidate of candidates) {
+      try {
+        const hotels = await fetchHotels(candidate.key);
+        const found = hotels.find((hotel) => String(hotel?.propertyID ?? hotel?.propertyId ?? hotel?.id ?? "") === String(mapping.cloudbeds_property_id));
+        if (found) {
+          matchedHotel = found;
+          usedCredential = candidate.source;
+          break;
+        }
+        lastError = "This credential can access Cloudbeds properties, but the saved Property ID was not returned.";
+      } catch (error) {
+        lastError = error instanceof Error ? error.message : "Cloudbeds request failed.";
+      }
+    }
+
+    if (!matchedHotel) {
+      await adminClient.from("cloudbeds_sync_log").insert({
+        requested_by: userData.user.id, hhg_property_id: propertyId,
+        cloudbeds_property_id: mapping.cloudbeds_property_id,
+        sync_type: "property_verification", status: "failed",
+        message: lastError || "Property ID not found in accessible Cloudbeds account.",
+      });
+      return json({
+        ok: false, verified: false, stage: "cloudbeds_property_match",
+        error: "Cloudbeds property ID was not found in the accessible account.",
+        details: lastError || "Check the ID and confirm that the configured API key has access to this property.",
+      }, 422);
+    }
+
+    const cloudbedsName = String(matchedHotel?.propertyName ?? matchedHotel?.name ?? matchedHotel?.hotelName ?? "").trim();
+    if (!namesMatch(String(property.name || ""), cloudbedsName)) {
+      await adminClient.from("cloudbeds_sync_log").insert({
+        requested_by: userData.user.id, hhg_property_id: propertyId,
+        cloudbeds_property_id: mapping.cloudbeds_property_id,
+        sync_type: "property_verification", status: "failed",
+        message: "ID matched but property names did not match. HHG: " + String(property.name || "") + "; Cloudbeds: " + cloudbedsName,
+      });
+      return json({
+        ok: false, verified: false, stage: "property_name_mismatch",
+        error: "The Cloudbeds ID exists, but the property name does not sufficiently match.",
+        hhg_property_name: property.name, cloudbeds_property_name: cloudbedsName,
+        details: "Mapping remains pending. Confirm the correct HHG property before proceeding.",
+      }, 422);
+    }
+
+    const { data: updated, error: updateError } = await adminClient
+      .from("cloudbeds_property_map").update({
+        cloudbeds_property_name: cloudbedsName,
+        mapping_status: "verified", verified_at: new Date().toISOString(),
+        verified_by: userData.user.id, updated_at: new Date().toISOString(),
+      }).eq("hhg_property_id", propertyId)
+      .select("hhg_property_id, cloudbeds_property_id, cloudbeds_property_name, mapping_status, verified_at").single();
+    if (updateError) return json({ stage: "mapping_verify_update", error: "Cloudbeds property matched, but HHG mapping status could not be updated.", details: updateError.message, code: updateError.code }, 500);
+
+    const { error: logError } = await adminClient.from("cloudbeds_sync_log").insert({
+      requested_by: userData.user.id, hhg_property_id: propertyId,
+      cloudbeds_property_id: mapping.cloudbeds_property_id,
+      sync_type: "property_verification", status: "success",
+      rows_fetched: 1, rows_updated: 1,
+      message: "Property ID and name verified using " + usedCredential + " credential.",
+    });
+    return json({
+      ok: true, verified: true, action: "mapping_verified",
+      mapping: updated, credential_type: usedCredential,
+      audit_log_written: !logError,
+      note: "Verified property mapping only. No reservations, ADR, pace or other production data were synchronized.",
+    });
   }
+
+  if (body.action !== "status") return json({ stage: "action", error: "Supported actions are status, save_mapping, verify_mapping and test_jbh." }, 400);
 
   const { data: mappings, error: mappingError } = await adminClient
     .from("cloudbeds_property_map")
-    .select("hhg_property_id, cloudbeds_property_id, cloudbeds_property_name, mapping_status")
+    .select("hhg_property_id, cloudbeds_property_id, cloudbeds_property_name, mapping_status, verified_at")
     .order("hhg_property_id");
   if (mappingError) return json({ stage: "property_mapping_query", error: "Unable to read Cloudbeds property mappings.", details: mappingError.message, code: mappingError.code, hint: mappingError.hint }, 500);
-
   const { data: latestSync, error: syncError } = await adminClient
-    .from("cloudbeds_sync_log")
-    .select("started_at, finished_at, status, message, sync_type")
+    .from("cloudbeds_sync_log").select("started_at, finished_at, status, message, sync_type")
     .order("started_at", { ascending: false }).limit(1).maybeSingle();
   if (syncError) return json({ stage: "sync_log_query", error: "Unable to read Cloudbeds sync log.", details: syncError.message, code: syncError.code, hint: syncError.hint }, 500);
 
   return json({
-    ok: true,
-    phase: "preparation",
-    cloudbeds_credentials_configured: Boolean(Deno.env.get("CLOUDBEDS_JBH_API_KEY")),
-    cloudbeds_api_tested: false,
-    production_sync_enabled: false,
-    mappings: mappings ?? [],
+    ok: true, phase: "preparation",
+    cloudbeds_credentials_configured: anyCredentialConfigured(),
+    production_sync_enabled: false, mappings: mappings ?? [],
     latest_sync: latestSync ?? null,
     note: "Status only. No Cloudbeds API request or production data synchronization.",
   });
