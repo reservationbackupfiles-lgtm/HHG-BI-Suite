@@ -2004,7 +2004,7 @@ function api(){
         const r=await cloudbedsAdminRequest({action:'sync_reservations_batch',hhg_property_id:propertyId,start_page:page,max_pages:5});
         if(!r?.ok)throw Error(r?.error||'Staging import failed.');
         records+=Number(r.rows_fetched||0);batches++;page=Number(r.next_page||page+Number(r.pages_fetched||0));total=r.total_records_reported??total;
-        output.textContent='Staging import in progress\nProperty: '+r.property+'\nPages processed: '+page-1+'\nRecords fetched this run: '+records+'\nCloudbeds total: '+(total??'not reported')+'\nBatches: '+batches+'\nDestination: '+r.destination+'\nProduction tables unchanged.';
+        output.textContent='Staging import in progress\nProperty: '+r.property+'\nPages processed: '+(page-1)+'\nRecords fetched this run: '+records+'\nCloudbeds total: '+(total??'not reported')+'\nBatches: '+batches+'\nDestination: '+r.destination+'\nProduction tables unchanged.';
         if(r.done)break;
         if(!r.pages_fetched)throw Error('No page progress returned; stopping to prevent an infinite loop.');
       }
