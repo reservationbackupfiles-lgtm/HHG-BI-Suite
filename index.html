@@ -1964,6 +1964,15 @@ function api(){
   const propertyOptions=(S.props||[]).map(p=>'<option value="'+escapeHtml(String(p.id))+'">'+escapeHtml(p.name||String(p.id))+'</option>').join('');
   $('#view').innerHTML=`
     <section class="p">
+      <h3>Cloudbeds API connection mode</h3>
+      <p class="note">Choose which server-side credential set the connection tests and previews will use. The mode is explicit: Group mode never falls back to an individual key, and Individual mode never uses the group key.</p>
+      <div role="tablist" aria-label="Cloudbeds API mode" style="display:flex;gap:8px;margin:12px 0">
+        <button class="btn" id="cbModeGroup" type="button" role="tab" aria-selected="true">Group API · All authorized properties</button>
+        <button class="btn" id="cbModeIndividual" type="button" role="tab" aria-selected="false">Individual API · Per property</button>
+      </div>
+      <p id="cbModeDescription" class="note">Group mode selected. Configure CLOUDBEDS_GROUP_API_KEY in Supabase Edge Function Secrets when Cloudbeds issues the group credential.</p>
+    </section>
+    <section class="p">
       <h3>Universal Cloudbeds API integration</h3>
       <p class="note">One shared connector supports all HHG properties. Select a property for a read-only connection test or reservation preview, or preview every property with a verified mapping. This does not import or modify production reporting data.</p>
       <div style="display:flex;gap:10px;align-items:end;flex-wrap:wrap">
@@ -1989,9 +1998,27 @@ function api(){
       <button class="btn" disabled type="button">Production sync · Disabled pending validation</button>
     </section>`;
   $('#cbBackendCheck').onclick=checkCloudbedsBackend;
+  let cloudbedsMode='group';
+  const modeDescription=$('#cbModeDescription');
+  const setCloudbedsMode=mode=>{
+    cloudbedsMode=mode;
+    window.__hhgCloudbedsMode=mode;
+    const group=mode==='group';
+    $('#cbModeGroup').setAttribute('aria-selected',String(group));
+    $('#cbModeIndividual').setAttribute('aria-selected',String(!group));
+    $('#cbModeGroup').style.background=group?'var(--sea)':'var(--ink)';
+    $('#cbModeIndividual').style.background=!group?'var(--sea)':'var(--ink)';
+    modeDescription.textContent=group
+      ?'Group mode selected. Uses only CLOUDBEDS_GROUP_API_KEY. It must have access to each HHG property.'
+      :'Individual mode selected. Uses CLOUDBEDS_PROPERTY_API_KEY_<HHG property database ID>; the existing legacy JBH key remains available for JBH only.';
+    $('#cbUniversalResult').textContent='Mode changed to '+(group?'Group API':'Individual API')+'. Run a connection test to verify access.';
+  };
+  $('#cbModeGroup').onclick=()=>setCloudbedsMode('group');
+  $('#cbModeIndividual').onclick=()=>setCloudbedsMode('individual');
+  setCloudbedsMode('group');
   const selectedId=()=>Number($('#cbSelectedProperty')?.value);
   const runOne=async(propertyId,action)=>{
-    const result=await cloudbedsAdminRequest({action,hhg_property_id:Number(propertyId)});
+    const result=await cloudbedsAdminRequest({action,hhg_property_id:Number(propertyId),credential_mode:cloudbedsMode});
     if(!result?.ok)throw Error(result?.error||'Cloudbeds request did not pass.');
     return result;
   };
