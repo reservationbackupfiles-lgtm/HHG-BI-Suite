@@ -2290,6 +2290,10 @@ function kc(t,a,b,f,pts){
   const tip=(basis[t]||`${t} for ${period} ${ff.year}, covering ${propLabel}.`).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
   return `<div class="c kpi-help"><small>${t}</small><button type="button" class="kpi-help-btn" aria-label="Show ${t} explanation" aria-expanded="false" title="Click for KPI explanation">?</button><span class="kpi-help-pop" role="tooltip">${tip}</span><b>${f(a)}</b><i>Last year ${f(b)}</i><i class="${c}">${dt}</i></div>`;
 }
+function kpiHelp(label,value,detail,sub=''){
+ const esc=x=>String(x??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+ return '<div class="c kpi-help"><small>'+esc(label)+'</small><button type="button" class="kpi-help-btn" aria-label="Explain '+esc(label)+'" aria-expanded="false" title="What does this KPI read?">?</button><span class="kpi-help-pop">'+detail+'</span><b>'+value+'</b>'+(sub?'<i>'+esc(sub)+'</i>':'')+'</div>';
+}
 function mk(id, type, labels, sets, fm, horiz, percentAxis=false){
   const axis=horiz?'x':'y';
   charts.push(new Chart($(id), {type, data:{labels, datasets:sets},
@@ -2505,10 +2509,10 @@ function pace(){
   const latestText=latestUpload||'No ADR snapshot';
   $('#view').innerHTML=controls+
     '<div class="cards">'+
-    '<div class="c"><small>Room nights on the books</small><b>'+(monthRows.length?fmt(latestTotal):'–')+'</b><i>latest upload: '+latestText+'</i></div>'+
-    '<div class="c"><small>Occupancy for the month</small><b>'+(monthRows.length?pct(capacity?latestTotal/capacity:NaN):'–')+'</b><i>of '+fmt(capacity)+' room nights</i></div>'+
-    '<div class="c"><small>Added since the previous upload</small><b class="'+(added>=0?'up':'dn')+'">'+(comparable.length?sign(added)+fmt(Math.abs(added)):'–')+'</b><i>'+(comparable.length?fmt(prior)+' before (comparable properties)':'Need at least two snapshots')+'</i></div>'+
-    (S.role==='admin'?'<div class="c"><small>Missing uploads</small><b class="'+(missing?'dn':'')+'">'+missing+'</b><i>'+(missing?'Missing latest upload: '+props.filter(p=>!byProp.get(p.code).rows.some(r=>r.snapshot_date===latestUpload)).map(p=>p.code).join(', '):'All selected properties have a snapshot')+'</i></div>':'')+'</div>'+
+    kpiHelp('Room nights on the books',monthRows.length?fmt(latestTotal):'–','Latest ADR upload: '+latestText+'<br><strong>Reads:</strong> Sum of Accommodations Booked (room nights) in the latest uploaded ADR snapshot for the selected stay month and properties.')+
+    kpiHelp('Occupancy for the month',monthRows.length?pct(capacity?latestTotal/capacity:NaN):'–','<strong>Formula:</strong> Latest booked room nights ÷ total room-night capacity × 100.<br><strong>Reads:</strong> Room nights on the books and property inventory × days in the selected stay month.')+
+    kpiHelp('Added since the previous upload',comparable.length?sign(added)+fmt(Math.abs(added)):'–',(comparable.length?fmt(prior)+' before (comparable properties)':'Need at least two snapshots')+'<br><strong>Reads:</strong> Difference between the latest and previous available ADR snapshots, comparing properties with both uploads.')+
+    (S.role==='admin'?kpiHelp('Missing uploads',String(missing),(missing?'Properties without the latest snapshot: '+props.filter(p=>!byProp.get(p.code).rows.some(r=>r.snapshot_date===latestUpload)).map(p=>p.code).join(', '):'All selected properties have a snapshot')+'<br><strong>Reads:</strong> ADR snapshot availability for each selected property.'):'')+'</div>'+
     '<div class="p"><h3>Room nights on the books for '+reportMonthLabel(stay)+', by upload day</h3>'+
     (monthRows.length?'<div class="daygrid-scroll"><table class="dm">'+head+'<tbody>'+body+'</tbody></table></div>'+
     '<p class="note">Pace is based on the Accommodations Booked values in each uploaded ADR report. Columns show each upload date in the current calendar month. The selected stay month controls the Accommodations Booked figures shown in those columns (including 2027 stay months). Past dates without a report are marked no upload; future upload dates remain blank. Each column is an upload date; values show total booked room nights and percentage of monthly room-night capacity. The bottom row shows the net increase or decrease since the previous available upload. Green = increase; red = decrease. A blank/no upload means no ADR file was recorded for that property and date.</p>':
@@ -2799,9 +2803,12 @@ function res(){
   const bookingOptions=[['ALL','All months'],...bookingMonths.map(m=>[m,reportMonthLabel(m)])];
   $('#view').innerHTML = `<div class="bar">${sharedPropertyFilter()}<div class="pill">Booking Month <select id="resBookingMonth" aria-label="Booking month">${opts(bookingOptions,bookingMonth)}</select></div>${chip('book','Booking date')}${chip('cin','Check-in date')}${chip('cout','Check-out date')}${spill('st','Status',[['ALL','All'],...stats.map(x=>[x,x])],f.st)}${spill('sr','Source',[['ALL','All'],...srcs.map(x=>[x,x])],f.sr)}<button class="rst" data-a="rs">Reset filters</button></div>
   <p class="note" style="margin:-6px 0 16px">Showing ${fmt(rs.length)} reservations: ${parts.join(' · ')}. Every number on this page follows these filters.</p>
-  <div class="cards"><div class="c"><small>Bookings</small><b>${fmt(T.n)}</b><i>in the selected filters</i></div><div class="c"><small>Cancelled</small><b>${fmt(T.c)}</b><i>${pct(T.n?T.c/T.n:NaN)} of bookings</i></div>
-  <div class="c"><small>Room nights</small><b>${fmt(T.nt)}</b><i>booked</i></div><div class="c"><small>Cancelled nights</small><b>${fmt(T.cn)}</b><i>${pct(T.nt?T.cn/T.nt:NaN)} of room nights</i></div>
-  <div class="c"><small>Booked revenue</small><b>${php(T.rev)}</b><i>excluding cancelled</i></div></div>
+  <div class="cards">
+  ${kpiHelp('Bookings',fmt(T.n),'<strong>Reads:</strong> Reservation records matching the selected property, booking month, booking date, check-in, check-out, status and source filters. Each record counts as one booking.','in the selected filters')}
+  ${kpiHelp('Cancelled',fmt(T.c),'<strong>Reads:</strong> Matching reservation records whose status is Cancelled. <strong>Rate:</strong> Cancelled bookings ÷ all matching bookings × 100.',pct(T.n?T.c/T.n:NaN)+' of bookings')}
+  ${kpiHelp('Room nights',fmt(T.nt),'<strong>Reads:</strong> Sum of room_nights across all matching reservation records, including cancelled records.','booked')}
+  ${kpiHelp('Cancelled nights',fmt(T.cn),'<strong>Reads:</strong> Sum of room_nights for matching records with Cancelled status. <strong>Rate:</strong> Cancelled nights ÷ all matching room nights × 100.',pct(T.nt?T.cn/T.nt:NaN)+' of room nights')}
+  ${kpiHelp('Booked revenue',php(T.rev),'<strong>Reads:</strong> Sum of grand_total for matching reservations excluding records with Cancelled status.','excluding cancelled')}</div>
   ${dayGrid(rs.filter(r=>!Cn(r)), {kind:'b',mkey:'bm',title:'Daily bookings received, by booking day',dayLabel:'Booking day',l0:'Bookings',l2:'Revenue (₱)',vlabel:'Total',key:r=>r.booking_date,val:r=>+r.grand_total||0,note:'One column per day the bookings were received. Each hotel shows bookings, room nights and revenue. Cancelled bookings are not counted.'})}
   <div class="p res-scroll-card"><h3>Reservations and cancellations by month (check-in month)</h3><div class="res-table-scroll">${tbl(hd('Check-in month'),[...grp(r=>(r.check_in||'').slice(0,7)).map(([k,a])=>line(k?MN[+k.slice(5)-1]+' '+k.slice(0,4):'–',st(a))),line('<b>Total</b>',T)])}</div></div>
   <div class="two"><div class="p"><h3>By property</h3>${tbl(hd('Property'),byP.map(([n,s])=>line(n,s)))}</div>
@@ -2840,11 +2847,11 @@ const all = S.res.map(r => ({...r, src:normalizeSource(r.source)}));
   const cx = rs.filter(Cn), N = cx.length, L = sum(cx,lost), nights = sum(rs,r=>+r.room_nights||0);
   const avgW = a => avg(a.map(lead).filter(x=>x!=null));
   const cards = `<div class="cards">
-    <div class="c"><small>Cancelled bookings</small><b>${fmt(N)}</b><i>${pct(rs.length?N/rs.length:NaN)} of ${fmt(rs.length)} bookings</i></div>
-    <div class="c"><small>Cancelled booking value</small><b class="dn">${php(L)}</b><i>from cancelled bookings</i></div>
-    <div class="c"><small>Average cancelled booking value</small><b>${php(N?L/N:NaN)}</b><i>cancelled booking value ÷ cancelled bookings</i></div>
-    <div class="c"><small>Cancelled room nights</small><b>${fmt(sum(cx,r=>+r.room_nights||0))}</b><i>${pct(nights?sum(cx,r=>+r.room_nights||0)/nights:NaN)} of room nights</i></div>
-    <div class="c"><small>Average window</small><b>${isNaN(avgW(cx))?'–':Math.round(avgW(cx))+' days'}</b><i>booking to check-in, cancelled</i></div>
+    ${kpiHelp('Cancelled bookings',fmt(N),'<strong>Reads:</strong> Matching reservations with Cancelled status. <strong>Rate:</strong> Cancelled bookings ÷ all matching reservations × 100.',pct(rs.length?N/rs.length:NaN)+' of '+fmt(rs.length)+' bookings')}
+    ${kpiHelp('Cancelled booking value',php(L),'<strong>Reads:</strong> Sum of suggested_deposit for cancelled reservations. This is the dashboard’s estimated value lost measure, not necessarily the full booking total.','from cancelled bookings')}
+    ${kpiHelp('Average cancelled booking value',php(N?L/N:NaN),'<strong>Formula:</strong> Cancelled booking value ÷ cancelled bookings. Uses suggested_deposit values.','cancelled booking value ÷ cancelled bookings')}
+    ${kpiHelp('Cancelled room nights',fmt(sum(cx,r=>+r.room_nights||0)),'<strong>Reads:</strong> Sum of room_nights on cancelled reservations. <strong>Rate:</strong> Cancelled room nights ÷ all matching room nights × 100.',pct(nights?sum(cx,r=>+r.room_nights||0)/nights:NaN)+' of room nights')}
+    ${kpiHelp('Average window',isNaN(avgW(cx))?'–':Math.round(avgW(cx))+' days','<strong>Formula:</strong> Average of check-in date minus booking date for cancelled reservations, in days. Negative values are floored to zero.','booking to check-in, cancelled')}
 </div>`;
   const maxC = Math.max(1, ...WIN.map(w=>cx.filter(r=>wname(r)===w[0]).length));
   const winRows = WIN.map(w => { const a=cx.filter(r=>wname(r)===w[0]), v=sum(a,lost);
