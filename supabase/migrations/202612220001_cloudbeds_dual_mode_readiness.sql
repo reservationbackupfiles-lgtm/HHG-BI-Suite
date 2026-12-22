@@ -94,7 +94,6 @@ create policy "admin reads Cloudbeds sync state" on public.cloudbeds_sync_state 
 
 grant select, insert, update on public.ingestion_batches to service_role;
 grant select, insert, update on public.cloudbeds_sync_state to service_role;
-grant usage, select on sequence public.ingestion_batches_id_seq to service_role;
 grant usage, select on sequence public.cloudbeds_sync_state_id_seq to service_role;
 
 comment on table public.cloudbeds_sync_state is 'Per-property, per-report incremental Cloudbeds sync watermark and outcome; contains no credentials.';
