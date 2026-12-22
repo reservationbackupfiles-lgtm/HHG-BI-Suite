@@ -1207,6 +1207,18 @@ async function recordAuthActivity(action,user){
 }
 let cur = null;
 sb.auth.onAuthStateChange((event, s) => {
+  // A Supabase session restored from browser storage must NOT silently open the dashboard.
+  // Require a fresh, deliberate sign-in through the Login button on every page load.
+  if(event==='INITIAL_SESSION'){
+    if(s?.user){
+      cur=null;
+      S.user=null;
+      $('#app').hidden=true;
+      $('#login').hidden=false;
+      setTimeout(()=>sb.auth.signOut(),0);
+    }
+    return;
+  }
   if(event==='SIGNED_IN'&&s?.user){S.pendingLoginAuditUser=s.user;}
   if(event==='PASSWORD_RECOVERY' && s){cur=s.user.id;setTimeout(()=>showPasswordGate('recovery'),0);return;}
   if (!s){ cur=null; S.user=null; $('#app').hidden=true; $('#login').hidden=false; $('#passwordGate').hidden=true; $('#em').value='';$('#pw').value=''; return; }
@@ -3179,31 +3191,51 @@ document.addEventListener('change', e => {
   const k=e.target.dataset.s; if (k){ S.pk[k]=+e.target.value; show(S.view); }
 });
 
-  /* Auto logout after 30 minutes of inactivity */
+  /* Enforce a 30-minute inactivity timeout only after an explicit sign-in. */
 (() => {
   const TIMEOUT = 30 * 60 * 1000;
-  let idleTimer;
+  let idleTimer = null;
+  let authenticated = false;
+  let signingOutForIdle = false;
+
+  function clearIdleTimer() {
+    if (idleTimer !== null) {
+      clearTimeout(idleTimer);
+      idleTimer = null;
+    }
+  }
 
   function resetIdleTimer() {
-    clearTimeout(idleTimer);
-
-    if ($('#app').hidden || !S.user) return;
-
+    if (!authenticated || signingOutForIdle || $('#app').hidden) return;
+    clearIdleTimer();
     idleTimer = setTimeout(async () => {
+      if (!authenticated || signingOutForIdle) return;
+      signingOutForIdle = true;
+      authenticated = false;
+      clearIdleTimer();
       toast('You have been logged out due to 30 minutes of inactivity.', 'error', 5000);
       await sb.auth.signOut();
+      signingOutForIdle = false;
     }, TIMEOUT);
   }
 
   ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart', 'click'].forEach(event => {
-    document.addEventListener(event, resetIdleTimer, { passive: true });
+    document.addEventListener(event, () => {
+      if (authenticated) resetIdleTimer();
+    }, { passive: true });
   });
 
   sb.auth.onAuthStateChange((event, session) => {
-    if (session) {
-      resetIdleTimer();
-    } else {
-      clearTimeout(idleTimer);
+    // Do not treat INITIAL_SESSION as a login: it may be a restored browser session.
+    if (event === 'SIGNED_IN' && session?.user) {
+      authenticated = true;
+      signingOutForIdle = false;
+      // start() reveals #app; start the inactivity clock after it has rendered.
+      setTimeout(resetIdleTimer, 0);
+    } else if (event === 'SIGNED_OUT' || !session) {
+      authenticated = false;
+      signingOutForIdle = false;
+      clearIdleTimer();
     }
   });
 })();
