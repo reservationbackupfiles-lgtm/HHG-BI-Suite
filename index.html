@@ -1211,6 +1211,8 @@ sb.auth.onAuthStateChange((event, s) => {
   // Require a fresh, deliberate sign-in through the Login button on every page load.
   if(event==='INITIAL_SESSION'){
     if(s?.user){
+      const isPasswordRecovery = location.hash.includes('type=recovery') || new URLSearchParams(location.search).has('code');
+      if(isPasswordRecovery) return;
       cur=null;
       S.user=null;
       $('#app').hidden=true;
@@ -3206,7 +3208,7 @@ document.addEventListener('change', e => {
   }
 
   function resetIdleTimer() {
-    if (!authenticated || signingOutForIdle || $('#app').hidden) return;
+    if (!authenticated || signingOutForIdle) return;
     clearIdleTimer();
     idleTimer = setTimeout(async () => {
       if (!authenticated || signingOutForIdle) return;
