@@ -921,6 +921,36 @@ th{font-size:10.5px}
 .users-card .user-table-wrap .user-access:focus-visible{outline:2px solid #176B57!important;outline-offset:3px;border-radius:3px!important}
 .users-card .user-table-wrap button:disabled{opacity:.5;cursor:wait}
 @media(max-width:760px){.users-card .user-table-wrap .user-actions{justify-content:flex-start;gap:14px}}
+
+/* HHG theme preferences: light, dark, system, or scheduled by local time */
+:root{color-scheme:light}
+html[data-theme="dark"]{color-scheme:dark;--ink:#E6EEE9;--sea:#4DB69A;--sun:#D6AD62;--bg:#101815;--line:#2A3932;--mut:#A2B1A9;--up:#62C58B;--dn:#F07870;--card:#18231E}
+html[data-theme="dark"] body,html[data-theme="dark"] #app{background:var(--bg);color:var(--ink)}
+html[data-theme="dark"] main,html[data-theme="dark"] .top h1{color:var(--ink)}
+html[data-theme="dark"] .p,html[data-theme="dark"] .c,html[data-theme="dark"] .upload-card,html[data-theme="dark"] .summary-card,html[data-theme="dark"] .log-card,html[data-theme="dark"] .users-card,html[data-theme="dark"] .box,html[data-theme="dark"] .profile-card,html[data-theme="dark"] .confirm-dialog{background:var(--card);color:var(--ink);border-color:var(--line)}
+html[data-theme="dark"] input,html[data-theme="dark"] select,html[data-theme="dark"] textarea,html[data-theme="dark"] .prop-filter-toggle,html[data-theme="dark"] .prop-filter-menu,html[data-theme="dark"] .prop-filter-actions,html[data-theme="dark"] .prop-filter-actions button,html[data-theme="dark"] .filter-pill{background:#202D26;color:var(--ink);border-color:var(--line)}
+html[data-theme="dark"] table th{background:#202D26;color:#B8C7BE}
+html[data-theme="dark"] table td{background:#18231E;color:#DCE7E0;border-color:#2A3932}
+html[data-theme="dark"] table tr:hover td{background:#223129}
+html[data-theme="dark"] .tab,html[data-theme="dark"] .rst{background:#202D26;color:var(--ink);border-color:var(--line)}
+html[data-theme="dark"] .tab.on{background:var(--sea);color:#07130E}
+html[data-theme="dark"] .prop-filter-actions{border-color:var(--line)}
+html[data-theme="dark"] .profile-card h3,html[data-theme="dark"] .profile-fields label,html[data-theme="dark"] .status-tile b{color:var(--ink)}
+html[data-theme="dark"] .status-tile{background:#202D26;border-color:var(--line)}
+html[data-theme="dark"] .account-menu{background:#18231E;border-color:var(--line);color:var(--ink)}
+html[data-theme="dark"] .account-menu button{color:var(--ink)}
+html[data-theme="dark"] .account-menu button:hover{background:#26372D}
+html[data-theme="dark"] .account-menu button small{color:#A2B1A9}
+#hhgThemeButton{position:fixed;right:18px;bottom:18px;z-index:4000;border:1px solid var(--hhg-gold,#D6AD62);border-radius:999px;background:#063D32;color:#fff;padding:10px 14px;font:700 12px Manrope,system-ui;box-shadow:0 5px 18px #0003;cursor:pointer}
+#hhgThemePanel{position:fixed;right:18px;bottom:68px;z-index:4001;width:min(310px,calc(100vw - 28px));padding:16px;border:1px solid var(--line);border-radius:13px;background:var(--card,#fff);color:var(--ink);box-shadow:0 12px 36px #0003}
+#hhgThemePanel[hidden]{display:none!important}
+#hhgThemePanel h3{margin:0 0 10px;font-size:14px}
+#hhgThemePanel label{margin:10px 0 4px}
+#hhgThemePanel select,#hhgThemePanel input{min-height:36px}
+#hhgThemePanel .hhg-time-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#hhgThemePanel .hhg-theme-note{font-size:11px;color:var(--mut);margin:9px 0 0}
+@media(max-width:760px){#hhgThemeButton{right:12px;bottom:12px}#hhgThemePanel{right:12px;bottom:60px}}
+
 </style>
 </head>
 <body>
@@ -3268,6 +3298,50 @@ document.addEventListener('change', e => {
     }
   });
 })();
+
+/* Theme controller — preference persists locally; schedule uses the device's local time. */
+(()=>{
+ const KEY='hhg_bi_theme_v1';
+ const defaults={mode:'system',darkFrom:'18:00',lightFrom:'07:00'};
+ let pref={...defaults};
+ try{pref={...defaults,...JSON.parse(localStorage.getItem(KEY)||'{}')}}catch{}
+ const $id=id=>document.getElementById(id);
+ const mins=t=>{const [h,m]=String(t||'').split(':').map(Number);return (h||0)*60+(m||0)};
+ function resolved(){
+  if(pref.mode==='dark')return'dark';
+  if(pref.mode==='light')return'light';
+  if(pref.mode==='scheduled'){
+   const now=new Date(),n=now.getHours()*60+now.getMinutes(),d=mins(pref.darkFrom),l=mins(pref.lightFrom);
+   const dark=d>l?(n>=d||n<l):(n>=d&&n<l);
+   return dark?'dark':'light';
+  }
+  return window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
+ }
+ function apply(){document.documentElement.dataset.theme=resolved();document.documentElement.dataset.themeMode=pref.mode}
+ function save(){localStorage.setItem(KEY,JSON.stringify(pref));apply();render()}
+ function render(){
+  const panel=$id('hhgThemePanel');if(!panel)return;
+  panel.innerHTML='<h3>Appearance</h3><label for="hhgThemeMode">Theme</label><select id="hhgThemeMode"><option value="system">System default</option><option value="light">Light</option><option value="dark">Dark</option><option value="scheduled">Schedule by time</option></select><div id="hhgThemeTimes" '+(pref.mode==='scheduled'?'':'hidden')+'><div class="hhg-time-row"><div><label for="hhgDarkFrom">Dark starts</label><input id="hhgDarkFrom" type="time" value="'+pref.darkFrom+'"></div><div><label for="hhgLightFrom">Light starts</label><input id="hhgLightFrom" type="time" value="'+pref.lightFrom+'"></div></div><p class="hhg-theme-note">Uses your device’s local time. Dark mode runs from the dark start time until the light start time.</p></div>';
+  $id('hhgThemeMode').value=pref.mode;
+  $id('hhgThemeMode').onchange=e=>{pref.mode=e.target.value;save()};
+  if($id('hhgDarkFrom'))$id('hhgDarkFrom').onchange=e=>{pref.darkFrom=e.target.value;save()};
+  if($id('hhgLightFrom'))$id('hhgLightFrom').onchange=e=>{pref.lightFrom=e.target.value;save()};
+ }
+ function mount(){
+  if($id('hhgThemeButton'))return;
+  const b=document.createElement('button');b.id='hhgThemeButton';b.type='button';b.textContent='◐ Appearance';b.setAttribute('aria-expanded','false');
+  const p=document.createElement('section');p.id='hhgThemePanel';p.hidden=true;p.setAttribute('aria-label','Theme settings');
+  b.onclick=()=>{p.hidden=!p.hidden;b.setAttribute('aria-expanded',String(!p.hidden));render()};
+  document.body.append(b,p);render();
+  document.addEventListener('click',e=>{if(!p.contains(e.target)&&e.target!==b){p.hidden=true;b.setAttribute('aria-expanded','false')}});
+ }
+ apply();
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true});else mount();
+ if(window.matchMedia){const mq=window.matchMedia('(prefers-color-scheme: dark)');mq.addEventListener?.('change',()=>{if(pref.mode==='system')apply()})}
+ // Re-evaluate scheduled mode at minute boundaries without relying on server timezone.
+ setInterval(()=>{if(pref.mode==='scheduled')apply()},30000);
+})();
+
 </script>
 </body>
 </html>
