@@ -116,7 +116,7 @@ function credentialStatus() {
   const env = Deno.env.toObject();
   return {
     group_configured: Boolean(env.CLOUDBEDS_GROUP_API_KEY),
-    individual_configured_count: Object.keys(env).filter((key) => /^CLOUDBEDS_PROPERTY_API_KEY_\\d+$/.test(key)).length +
+    individual_configured_count: Object.keys(env).filter((key) => /^CLOUDBEDS_PROPERTY_API_KEY_\d+$/.test(key)).length +
       (env.CLOUDBEDS_JBH_API_KEY ? 1 : 0),
     legacy_jbh_configured: Boolean(env.CLOUDBEDS_JBH_API_KEY),
   };
