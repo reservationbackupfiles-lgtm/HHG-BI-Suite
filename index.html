@@ -951,6 +951,17 @@ html[data-theme="dark"] .account-menu button small{color:#A2B1A9}
 #hhgThemePanel .hhg-theme-note{font-size:11px;color:var(--mut);margin:9px 0 0}
 @media(max-width:760px){#hhgThemeButton{right:12px;bottom:12px}#hhgThemePanel{right:12px;bottom:60px}}
 
+/* Shared control styling keeps page controls consistent across modules. */
+:root{--control-height:40px;--control-radius:7px;--control-border:var(--line);--control-bg:#fff}
+button,select,input,textarea{font-family:inherit}
+input,select,textarea{border:1px solid var(--control-border);border-radius:var(--control-radius);background:var(--control-bg);color:var(--ink)}
+button:not(.nav):not(.cb):not(.cb3):not(.dy):not(.lb):not(.kpi-help-btn){transition:background-color .15s ease,border-color .15s ease,color .15s ease}
+.btn,.tab,.rst,.prop-filter-toggle,.nb,.user-role{min-height:var(--control-height);border-radius:var(--control-radius)}
+.err,.status-error,.dn{color:var(--dn)}
+.status-ok,.up{color:var(--up)}
+html[data-theme="dark"]{--control-bg:#202D26}
+html[data-theme="dark"] .err,html[data-theme="dark"] .status-error,html[data-theme="dark"] .dn{color:var(--dn)}
+html[data-theme="dark"] .status-ok,html[data-theme="dark"] .up{color:var(--up)}
 </style>
 </head>
 <body>
@@ -1236,27 +1247,25 @@ async function recordAuthActivity(action,user){
   if(error)console.warn('[HHG BI] Could not record authentication activity:',error.message);
 }
 let cur = null;
-sb.auth.onAuthStateChange((event, s) => {
-  // A Supabase session restored from browser storage must NOT silently open the dashboard.
-  // Require a fresh, deliberate sign-in through the Login button on every page load.
+sb.auth.onAuthStateChange((event, session) => {
+  // Restore a valid browser session on refresh. A page reload is not a sign-out.
   if(event==='INITIAL_SESSION'){
-    if(s?.user){
+    if(session?.user){
       const isPasswordRecovery = location.hash.includes('type=recovery') || new URLSearchParams(location.search).has('code');
-      if(isPasswordRecovery) return;
-      cur=null;
-      S.user=null;
-      $('#app').hidden=true;
-      $('#login').hidden=false;
-      setTimeout(()=>sb.auth.signOut(),0);
+      if(isPasswordRecovery)return;
+      if(cur!==session.user.id){cur=session.user.id;setTimeout(()=>start(session.user),0);}
     }
     return;
   }
-  if(event==='SIGNED_IN'&&s?.user){S.pendingLoginAuditUser=s.user;}
-  if(event==='PASSWORD_RECOVERY' && s){cur=s.user.id;setTimeout(()=>showPasswordGate('recovery'),0);return;}
-  if (!s){ cur=null; S.user=null; $('#app').hidden=true; $('#login').hidden=false; $('#passwordGate').hidden=true; $('#em').value='';$('#pw').value=''; return; }
-  const meta=s.user.user_metadata||{};
-  const expiresAt=meta.temporary_password_expires_at ? Date.parse(meta.temporary_password_expires_at) : 0;
-  if(meta.must_change_password===true && expiresAt && Date.now()>expiresAt){
+  if(event==='SIGNED_IN'&&session?.user){S.pendingLoginAuditUser=session.user;}
+  if(event==='PASSWORD_RECOVERY'&&session){cur=session.user.id;setTimeout(()=>showPasswordGate('recovery'),0);return;}
+  if(!session){
+    cur=null;S.user=null;$('#app').hidden=true;$('#login').hidden=false;$('#passwordGate').hidden=true;
+    $('#em').value='';$('#pw').value='';return;
+  }
+  const meta=session.user.user_metadata||{};
+  const expiresAt=meta.temporary_password_expires_at?Date.parse(meta.temporary_password_expires_at):0;
+  if(meta.must_change_password===true&&expiresAt&&Date.now()>expiresAt){
     cur=null;
     setTimeout(async()=>{
       await sb.auth.signOut();
@@ -1265,8 +1274,8 @@ sb.auth.onAuthStateChange((event, s) => {
     },0);
     return;
   }
-  if (cur===s.user.id) return;
-  cur = s.user.id; setTimeout(() => start(s.user), 0);
+  if(cur===session.user.id)return;
+  cur=session.user.id;setTimeout(()=>start(session.user),0);
 });
 async function fetchAll(t, mod){
   let out=[], from=0;
@@ -1306,7 +1315,18 @@ async function start(user){
     .eq('id', user.id)
     .maybeSingle();
 
-  const activeColumnUnavailable = profileError && (
+  // Retry a transient authorization failure once with a refreshed access token.
+  if(profileError?.code==='42501'){
+    const refreshed=await sb.auth.refreshSession();
+    if(!refreshed.error){
+      const retry=await sb.from('profiles')
+        .select('role,active,view_from,view_to,first_name,last_name,employee_id')
+        .eq('id',user.id).maybeSingle();
+      p=retry.data;profileError=retry.error;
+    }
+  }
+
+  const activeColumnUnavailable = (
     ['42703','PGRST204','PGRST200'].includes(profileError.code) ||
     /column .*active.* does not exist|could not find .*active.* column|schema cache/i.test(profileError.message || '')
   );
@@ -3271,51 +3291,43 @@ document.addEventListener('change', e => {
   const k=e.target.dataset.s; if (k){ S.pk[k]=+e.target.value; show(S.view); }
 });
 
-  /* Enforce a 30-minute inactivity timeout only after an explicit sign-in. */
-(() => {
-  const TIMEOUT = 30 * 60 * 1000;
-  let idleTimer = null;
-  let authenticated = false;
-  let signingOutForIdle = false;
-
-  function clearIdleTimer() {
-    if (idleTimer !== null) {
-      clearTimeout(idleTimer);
-      idleTimer = null;
-    }
-  }
-
-  function resetIdleTimer() {
-    if (!authenticated || signingOutForIdle) return;
-    clearIdleTimer();
-    idleTimer = setTimeout(async () => {
-      if (!authenticated || signingOutForIdle) return;
-      signingOutForIdle = true;
-      authenticated = false;
-      clearIdleTimer();
-      toast('You have been logged out due to 30 minutes of inactivity.', 'error', 5000);
+  /* 30-minute idle timeout survives refresh and uses the last real user activity. */
+(()=>{
+  const TIMEOUT=30*60*1000, KEY='hhg_bi_last_activity_v1';
+  let idleTimer=null, userId=null, signingOutForIdle=false;
+  const storageKey=()=>KEY+':'+userId;
+  function clearIdleTimer(){if(idleTimer!==null){clearTimeout(idleTimer);idleTimer=null;}}
+  async function enforceIdle(){
+    if(!userId||signingOutForIdle)return;
+    const last=Number(localStorage.getItem(storageKey())||0);
+    const elapsed=last?Date.now()-last:0;
+    if(last&&elapsed>=TIMEOUT){
+      signingOutForIdle=true;clearIdleTimer();
+      toast('You have been logged out due to 30 minutes of inactivity.','error',5000);
       await sb.auth.signOut();
-      signingOutForIdle = false;
-    }, TIMEOUT);
+      localStorage.removeItem(storageKey());
+      signingOutForIdle=false;return;
+    }
+    clearIdleTimer();
+    idleTimer=setTimeout(enforceIdle,Math.max(1000,TIMEOUT-Math.max(0,elapsed)));
   }
-
-  ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart', 'click'].forEach(event => {
-    document.addEventListener(event, () => {
-      if (authenticated) resetIdleTimer();
-    }, { passive: true });
-  });
-
-  sb.auth.onAuthStateChange((event, session) => {
-    // Do not treat INITIAL_SESSION as a login: it may be a restored browser session.
-    if (event === 'SIGNED_IN' && session?.user) {
-      authenticated = true;
-      signingOutForIdle = false;
-      // start() reveals #app; start the inactivity clock after it has rendered.
-      setTimeout(resetIdleTimer, 0);
-    } else if (event === 'SIGNED_OUT' || !session) {
-      authenticated = false;
-      signingOutForIdle = false;
-      clearIdleTimer();
+  function markActivity(){
+    if(!userId||signingOutForIdle||document.hidden)return;
+    localStorage.setItem(storageKey(),String(Date.now()));
+    clearIdleTimer();idleTimer=setTimeout(enforceIdle,TIMEOUT);
+  }
+  ['mousemove','mousedown','keydown','scroll','touchstart','click'].forEach(event=>
+    document.addEventListener(event,markActivity,{passive:true})
+  );
+  sb.auth.onAuthStateChange((event,session)=>{
+    if((event==='INITIAL_SESSION'||event==='SIGNED_IN')&&session?.user){
+      userId=session.user.id;signingOutForIdle=false;
+      const last=Number(localStorage.getItem(storageKey())||0);
+      if(!last)localStorage.setItem(storageKey(),String(Date.now()));
+      setTimeout(enforceIdle,0);
+    }else if(event==='SIGNED_OUT'||!session){
+      clearIdleTimer();if(userId)localStorage.removeItem(storageKey());
+      userId=null;signingOutForIdle=false;
     }
   });
 })();
