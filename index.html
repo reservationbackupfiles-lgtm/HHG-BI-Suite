@@ -1116,8 +1116,9 @@ function toast(message, type='success', duration=3200){
 }
 const MN = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'], WD = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 const fmt = n => n==null||isNaN(n) ? '–' : Math.round(n).toLocaleString('en-PH');
-const php = n => n==null||isNaN(n) ? '–' : '₱'+fmt(n);
-const pct = n => n==null||isNaN(n) ? '–' : (n*100).toFixed(1)+'%';
+const numFmt = n => n==null||isNaN(n) ? '–' : Number(n).toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2});
+const php = n => n==null||isNaN(n) ? '–' : '₱'+numFmt(n);
+const pct = n => n==null||isNaN(n) ? '–' : Math.round(n*100)+'%';
 const pad = n => String(n).padStart(2,'0');
 const dim = (y,m) => new Date(y,m,0).getDate();
 const today = () => {
@@ -2277,7 +2278,7 @@ function agg(y, months, cs){
 const monthsFor = (y,m,cs) => m!=='ALL' ? [+m] : [...new Set(S.adr.filter(r=>r.year==y && cs.includes(r.property) && (+r.rooms_sold||+r.room_revenue)).map(r=>r.month))];
 function kc(t,a,b,f,pts){
   const d=a-b, g=b?d/b:NaN, c=isNaN(d)?'':d>=0?'up':'dn', ar=d>=0?'▲':'▼';
-  const dt = isNaN(d) ? '' : `${ar} ${pts?(Math.abs(d)*100).toFixed(1)+' pts':f(Math.abs(d))}${isNaN(g)?'':' · '+(Math.abs(g)*100).toFixed(1)+'%'}`;
+  const dt = isNaN(d) ? '' : `${ar} ${pts?Math.round(Math.abs(d)*100)+' pts':f(Math.abs(d))}${isNaN(g)?'':' · '+Math.round(Math.abs(g)*100)+'%'}`;
   const ff=filt(), period=ff.month==='ALL'?'all months':MN[+ff.month-1], propLabel=S.selectedProps===null?'all properties':selectedCodes().map(code=>S.props.find(p=>p.code===code)?.name||code).join(', ');
   const basis={
     'Room revenue':`Total room revenue recorded in the ADR daily reports for ${period} ${ff.year}, covering ${propLabel}. This KPI follows the selected Dashboard filters. Cancelled revenue is monitored separately in Daily Pickup and is not automatically added to this ADR-based figure.`,
@@ -2289,13 +2290,15 @@ function kc(t,a,b,f,pts){
   const tip=(basis[t]||`${t} for ${period} ${ff.year}, covering ${propLabel}.`).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
   return `<div class="c kpi-help"><small>${t}</small><button type="button" class="kpi-help-btn" aria-label="Show ${t} explanation" aria-expanded="false" title="Click for KPI explanation">?</button><span class="kpi-help-pop" role="tooltip">${tip}</span><b>${f(a)}</b><i>Last year ${f(b)}</i><i class="${c}">${dt}</i></div>`;
 }
-function mk(id, type, labels, sets, fm, horiz){
+function mk(id, type, labels, sets, fm, horiz, percentAxis=false){
+  const axis=horiz?'x':'y';
   charts.push(new Chart($(id), {type, data:{labels, datasets:sets},
     options:{indexAxis:horiz?'y':'x', maintainAspectRatio:false, interaction:{mode:'index',axis:horiz?'y':'x',intersect:false},
-      plugins:{tooltip:{callbacks:{label:c=>c.dataset.label+': '+fm(horiz?c.parsed.x:c.parsed.y)}}}, scales:{[horiz?'x':'y']:{ticks:{callback:v=>fm(v)}}}}}));
+      plugins:{tooltip:{callbacks:{label:c=>c.dataset.label+': '+fm(horiz?c.parsed.x:c.parsed.y)}}},
+      scales:{[axis]:{beginAtZero:true,ticks:{...(percentAxis?{stepSize:0.1}:{ }),callback:v=>fm(v)}}}}}));
 }
 const ds = (label,data,c) => ({label, data, backgroundColor:c, borderColor:c});
-const C1='#075B46', C2='#D6AD62', C3='#063D32', mfmt = v => v>=1e6 ? (v/1e6).toFixed(1)+'M' : fmt(v);
+const C1='#075B46', C2='#D6AD62', C3='#063D32', mfmt = v => v>=1e6 ? (v/1e6).toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2})+'M' : numFmt(v);
 
 /* Dashboard */
 function dash(){
@@ -2324,8 +2327,8 @@ function dash(){
   const mm = Array.from({length:12},(_,i)=>i+1);
   mk('#c0','bar',MN,[ds(y,mm.map(m=>agg(y,[m],cs).rev||null),C1),ds(y-1,mm.map(m=>agg(y-1,[m],cs).rev||null),C2)],mfmt);
   const ps = S.props.filter(p=>p.total_rooms>0&&selectedCodes().includes(p.code)), a = ps.map(p=>agg(y,msA,[p.code])), b = ps.map(p=>agg(y-1,msA,[p.code]));
-  const spec = {occ:['occ',v=>(+v*100).toFixed(1)+'%'],rev:['rev',mfmt],adr:['adr',php],rvp:['revpar',php]};
-  for (const k in spec){ const [m,fm]=spec[k]; mk('#c_'+k,'bar',ps.map(p=>p.name),[ds(y,a.map(x=>x[m]),C1),ds(y-1,b.map(x=>x[m]),C2)],fm,true); }
+  const spec = {occ:['occ',v=>Math.round(+v*100)+'%'],rev:['rev',mfmt],adr:['adr',php],rvp:['revpar',php]};
+  for (const k in spec){ const [m,fm]=spec[k]; mk('#c_'+k,'bar',ps.map(p=>p.name),[ds(y,a.map(x=>x[m]),C1),ds(y-1,b.map(x=>x[m]),C2)],fm,true,k==='occ'); }
 }
 
 /* Daily Pickup: reservations by booking date and cancellations by cancellation date */
@@ -2440,8 +2443,8 @@ function pace(){
   const uploadMonthParts=todayDate.split('-').map(Number);
   const uploadMonthDays=dim(uploadMonthParts[0],uploadMonthParts[1]);
   const snapshots=Array.from({length:uploadMonthDays},(_,i)=>new Date(Date.UTC(uploadMonthParts[0],uploadMonthParts[1]-1,i+1)).toISOString().slice(0,10));
-  const fmt=n=>Number(n||0).toLocaleString('en-PH');
-  const pct=n=>Number.isFinite(n)?(n*100).toFixed(1)+'%':'–';
+  const fmt=n=>Math.round(Number(n||0)).toLocaleString('en-PH');
+  const pct=n=>Number.isFinite(n)?Math.round(n*100)+'%':'–';
   const sign=n=>n>0?'+':n<0?'−':'';
   const dateLabel=d=>new Date(d+'T00:00:00').toLocaleDateString('en-PH',{month:'short',day:'numeric'});
   const byProp=new Map();
@@ -2643,7 +2646,7 @@ function reportNumber(value, digits=2){
 }
 function reportCell(value, header){
   if(value===null||value===undefined||value==='') return '—';
-  if(header==='Occupancy on Books'||header==='Occupancy') return `${(Number(value)*100).toFixed(2)}%`;
+  if(header==='Occupancy on Books'||header==='Occupancy') return `${Math.round(Number(value)*100)}%`;
   if(header==='ADR'||header==='RevPAR') return reportNumber(value,2);
   return reportEsc(value);
 }
@@ -2743,7 +2746,7 @@ function exportReportExcel(){
 function exportReportCSV(){
   const data=buildReportData();
   const csvRows=data.rows.map(row=>Object.fromEntries(data.headers.map(h=>[
-    h,(h==='Occupancy'||h==='Occupancy on Books')&&row[h]!=null?`${(Number(row[h])*100).toFixed(2)}%`:
+    h,(h==='Occupancy'||h==='Occupancy on Books')&&row[h]!=null?`${Math.round(Number(row[h])*100)}%`:
       (h==='ADR'||h==='RevPAR')&&row[h]!=null?reportNumber(row[h],2):row[h]
   ])));
   const ws=XLSX.utils.json_to_sheet(csvRows,{header:data.headers});
