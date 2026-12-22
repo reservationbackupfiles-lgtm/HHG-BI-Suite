@@ -2383,7 +2383,7 @@ function bindDailyPickup(){
     }
     const canvas=$('#dailyPickupChart'); if(!canvas)return;
     const existing=charts.find(c=>c.canvas===canvas); if(existing){existing.destroy();charts=charts.filter(c=>c!==existing)}
-    const chart=new Chart(canvas,{type:'bar',data:{labels,datasets},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{position:'bottom',labels:{usePointStyle:true,boxWidth:8}},tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${mode==='Total'?fmt(c.parsed.y):php(c.parsed.y)}`}}},scales:{x:{grid:{display:false}},y:{beginAtZero:true,ticks:{callback:v=>mode==='Total'?fmt(v):v>=1e6?(v/1e6).toFixed(1)+'M':fmt(v)}}}}});
+    const chart=new Chart(canvas,{type:'bar',data:{labels,datasets},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{position:'bottom',labels:{usePointStyle:true,boxWidth:8}},tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${mode==='Total'?fmt(c.parsed.y):php(c.parsed.y)}`}}},scales:{x:{grid:{display:false}},y:{beginAtZero:true,ticks:{callback:v=>mode==='Total'?fmt(v):v>=1e6?(v/1e6).toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2})+'M':fmt(v)}}}}});
     charts.push(chart);
     const totalEl=$('#dailyPickupSummary');
     if(totalEl) totalEl.innerHTML=mode==='Revenue'?`<span class="up">Booked value: ${php(totalBooked)}</span><span class="dn">Cancelled: ${php(totalCancelled)}</span><span style="color:#D6AD62">Rebooked: ${php(totalRebooked)}</span><strong>Booked less cancelled: ${php(totalNet)}</strong>`:mode==='By Hotel'||mode==='By Source'?`<span class="up">Booked: ${php(totalBooked)}</span><span class="dn">Cancelled: ${php(totalCancelled)}</span>`:`<span class="up">Bookings: ${fmt(reservations.length)}</span><span class="dn">Cancellations: ${fmt(cancellations.length)}</span>`;
@@ -2402,14 +2402,14 @@ function compare(){
   const f=filt(), y=+f.year, cs=selectedCodes(), ms=monthsFor(y,'ALL',cs), A=[y-1,y,y+1].map(v=>agg(v,ms,cs));
   const row = (l,k,fm,pts) => {
     const d=A[1][k]-A[0][k], g=A[0][k]?d/A[0][k]:NaN, c=d>=0?'up':'dn', cell=a=>a.sold>0?fm(a[k]):'–';
-    return `<tr><td>${l}</td><td>${cell(A[0])}</td><td>${cell(A[1])}</td><td>${cell(A[2])}</td><td class="${c}">${isNaN(d)?'–':(d>=0?'▲ ':'▼ ')+(pts?(Math.abs(d)*100).toFixed(1)+' pts':fm(Math.abs(d)))}</td><td class="${c}">${isNaN(g)?'–':(Math.abs(g)*100).toFixed(1)+'%'}</td></tr>`;
+    return `<tr><td>${l}</td><td>${cell(A[0])}</td><td>${cell(A[1])}</td><td>${cell(A[2])}</td><td class="${c}">${isNaN(d)?'–':(d>=0?'▲ ':'▼ ')+(pts?Math.round(Math.abs(d)*100)+' pts':fm(Math.abs(d)))}</td><td class="${c}">${isNaN(g)?'–':Math.round(Math.abs(g)*100)+'%'}</td></tr>`;
   };
   const mm = Array.from({length:12},(_,i)=>i+1), ser = [y-1,y,y+1].map(v=>mm.map(m=>agg(v,[m],cs).rev||null));
   $('#view').innerHTML = filterBar(true)+`<div class="p"><h3>Last year, this year and next year</h3><table><tr><th>Metric</th><th>${y-1}</th><th>${y}</th><th>${y+1} on the books</th><th>${y} vs ${y-1}</th><th>Growth</th></tr>
   ${row('Room revenue','rev',php)}${row('Occupancy','occ',pct,1)}${row('ADR','adr',php)}${row('RevPAR','revpar',php)}${row('Rooms sold','sold',fmt)}</table>
   <p class="note">Next year shows bookings already in the ADR report for ${y+1}. Months compared: those with ${y} data.</p></div>
   <div class="p"><h3>Room revenue by month</h3><div class="ch"><canvas id="c0"></canvas></div></div>
-  <div class="p"><h3>Monthly amounts, ₱ millions</h3>${tbl(['Year',...MN],[y-1,y,y+1].map((v,i)=>[v,...ser[i].map(x=>x?(x/1e6).toFixed(1):'–')]))}</div>`;
+  <div class="p"><h3>Monthly amounts, ₱ millions</h3>${tbl(['Year',...MN],[y-1,y,y+1].map((v,i)=>[v,...ser[i].map(x=>x?(x/1e6).toFixed(2):'–')]))}</div>`;
   bind(['year'], compare);
   mk('#c0','line',MN,[y-1,y,y+1].map((v,i)=>({...ds(v,ser[i],[C2,C1,C3][i]),tension:.25,borderDash:i===2?[6,5]:[]})),mfmt);
 }
@@ -2898,7 +2898,7 @@ const all = S.res.map(r => ({...r, src:normalizeSource(r.source)}));
   const pieBackground=pieSegments.length
     ? `conic-gradient(${pieSegments.map(x=>`${x.color} ${x.from}% ${x.to}%`).join(',')})`
     : '#e7edf0';
-  const pieLegend=pieSegments.map(x=>`<div class="pie-legend-item"><span class="pie-dot" style="background:${x.color}"></span><span>${x.name}</span><b>${fmt(x.count)}</b><small>${x.pct.toFixed(1)}%</small></div>`).join('');
+  const pieLegend=pieSegments.map(x=>`<div class="pie-legend-item"><span class="pie-dot" style="background:${x.color}"></span><span>${x.name}</span><b>${fmt(x.count)}</b><small>${Math.round(x.pct)}%</small></div>`).join('');
   const cell = n => n ? `<div style="margin:-8px -10px;padding:8px 10px;background:rgba(14,124,134,${(0.12+0.45*n/maxM).toFixed(2)})"><b>${n}</b></div>` : '<span class="mu">–</span>';
   const mcount = (s,w) => cx.filter(r=>canonicalIndividualSource(r.src)===s && wname(r)===w).length;
   const maxM = Math.max(1, ...srcList.flatMap(s=>WIN.map(w=>mcount(s,w[0]))));
