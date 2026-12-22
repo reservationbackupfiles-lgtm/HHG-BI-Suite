@@ -115,3 +115,22 @@ Added `supabase/migrations/202612010001_hybrid_ingestion.sql` as an additive mig
 - The existing manual uploader remains the current operating workflow. The UI has not yet been switched to write batch provenance; that is the next implementation step and must be tested against the live schema after this migration is applied.
 
 Do not run the legacy root `schema.sql` against the live project.
+
+
+## Dual-mode connection preparation (2026-12-22)
+
+The Cloudbeds Admin interface and Edge Function now support explicit credential modes on the `feat/cloudbeds-dual-mode-readiness` branch:
+
+- **Group API** uses only `CLOUDBEDS_GROUP_API_KEY`. It does not fall back to property credentials.
+- **Individual API** uses `CLOUDBEDS_PROPERTY_API_KEY_<HHG properties.id>`, with the existing `CLOUDBEDS_JBH_API_KEY` retained as a JBH-only legacy fallback.
+- Connection tests, property verification, and reservation previews receive the selected mode explicitly.
+- No API credential is returned to the browser. Group and individual credential presence is reported as metadata only.
+- The current JBH secrets are not renamed or deleted.
+
+The UI mode selector is a connection/testing selector, not a production sync switch. Production ingestion remains disabled until API endpoint scopes, response mappings, stable IDs, incremental date semantics, and reconciliation have been validated.
+
+### Database readiness migration
+
+Apply `supabase/migrations/202612220001_cloudbeds_dual_mode_readiness.sql` to the intended Supabase project after reviewing its SQL. It safely ensures ingestion provenance columns and `ingestion_batches`, adds partial unique indexes on non-null upstream `external_id` values, and creates `cloudbeds_sync_state` for per-property/per-report incremental watermarks. Existing manual rows with null `external_id` remain unaffected. No historical values are rewritten.
+
+**Deployment boundary:** GitHub branch changes do not automatically update the deployed Supabase Edge Function. Merge/deploy the branch and deploy `cloudbeds-admin` separately. Apply the migration in Supabase SQL Editor. Do not add the group secret until Cloudbeds supplies it; when received, add it only as `CLOUDBEDS_GROUP_API_KEY` in Supabase Edge Function Secrets.
