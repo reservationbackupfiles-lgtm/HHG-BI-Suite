@@ -92,26 +92,34 @@ function summarizeReservationPreview(payload: any) {
     first_record_field_names: first && typeof first === "object" ? Object.keys(first) : [],
   };
 }
-function credentialCandidates(hhgPropertyId: number, propertyName: string) {
+type CredentialMode = "group" | "individual";
+function credentialCandidates(hhgPropertyId: number, propertyName: string, mode: CredentialMode) {
   const candidates: { source: string; key: string }[] = [];
-  const groupKey = Deno.env.get("CLOUDBEDS_GROUP_API_KEY");
-  if (groupKey) candidates.push({ source: "group", key: groupKey });
+  if (mode === "group") {
+    const groupKey = Deno.env.get("CLOUDBEDS_GROUP_API_KEY");
+    if (groupKey) candidates.push({ source: "group", key: groupKey });
+    return candidates;
+  }
   const propertyKey = Deno.env.get("CLOUDBEDS_PROPERTY_API_KEY_" + hhgPropertyId);
   if (propertyKey) candidates.push({ source: "property", key: propertyKey });
-  // Backward compatibility for the already-configured first JBH test credential.
+  // Backward compatibility for the existing JBH-only credential. Never used in Group mode.
   if (normalizeName(propertyName).includes("j boutique hotel")) {
     const legacyJbhKey = Deno.env.get("CLOUDBEDS_JBH_API_KEY");
     if (legacyJbhKey) candidates.push({ source: "legacy_jbh", key: legacyJbhKey });
   }
   return candidates;
 }
-function anyCredentialConfigured() {
+function validCredentialMode(value: unknown): CredentialMode {
+  return value === "individual" ? "individual" : "group";
+}
+function credentialStatus() {
   const env = Deno.env.toObject();
-  return Object.keys(env).some((key) =>
-    key === "CLOUDBEDS_GROUP_API_KEY" ||
-    key === "CLOUDBEDS_JBH_API_KEY" ||
-    key.startsWith("CLOUDBEDS_PROPERTY_API_KEY_")
-  );
+  return {
+    group_configured: Boolean(env.CLOUDBEDS_GROUP_API_KEY),
+    individual_configured_count: Object.keys(env).filter((key) => /^CLOUDBEDS_PROPERTY_API_KEY_\\d+$/.test(key)).length +
+      (env.CLOUDBEDS_JBH_API_KEY ? 1 : 0),
+    legacy_jbh_configured: Boolean(env.CLOUDBEDS_JBH_API_KEY),
+  };
 }
 
 Deno.serve(async (req: Request) => {
@@ -142,9 +150,10 @@ Deno.serve(async (req: Request) => {
   if (profileError) return json({ stage: "profile_lookup", error: "Unable to verify HHG access.", details: profileError.message, code: profileError.code }, 500);
   if (profile?.role !== "admin") return json({ stage: "authorization", error: "Admin access required." }, 403);
 
-  let body: { action?: string; hhg_property_id?: number; cloudbeds_property_id?: string; cloudbeds_property_name?: string };
+  let body: { action?: string; hhg_property_id?: number; cloudbeds_property_id?: string; cloudbeds_property_name?: string; credential_mode?: CredentialMode };
   try { body = await req.json(); }
   catch { return json({ stage: "request_body", error: "A JSON request body is required." }, 400); }
+  const credentialMode = validCredentialMode(body.credential_mode);
 
   if (body.action === "test_property") {
     const propertyId = Number(body.hhg_property_id);
@@ -155,7 +164,7 @@ Deno.serve(async (req: Request) => {
     const { data: mapping, error: mappingError } = await adminClient.from("cloudbeds_property_map").select("cloudbeds_property_id, mapping_status").eq("hhg_property_id", propertyId).maybeSingle();
     if (mappingError) return json({ stage: "mapping_lookup", error: "Unable to load saved property mapping.", details: mappingError.message, code: mappingError.code }, 500);
     if (!mapping?.cloudbeds_property_id || mapping.mapping_status !== "verified") return json({ stage: "mapping_validation", error: "Only a verified Cloudbeds property mapping can be tested." }, 409);
-    const candidates = credentialCandidates(propertyId, String(property.name || ""));
+    const candidates = credentialCandidates(propertyId, String(property.name || ""), credentialMode);
     if (!candidates.length) return json({ stage: "cloudbeds_credentials", error: "No Cloudbeds API key is configured for this property.", details: "Configure CLOUDBEDS_GROUP_API_KEY or CLOUDBEDS_PROPERTY_API_KEY_" + propertyId + " in Supabase Edge Function Secrets." }, 400);
     let lastError = "";
     for (const candidate of candidates) {
@@ -180,7 +189,7 @@ Deno.serve(async (req: Request) => {
     const { data: mapping, error: mappingError } = await adminClient.from("cloudbeds_property_map").select("hhg_property_id, cloudbeds_property_id, mapping_status").eq("hhg_property_id", propertyId).maybeSingle();
     if (mappingError) return json({ stage: "mapping_lookup", error: "Unable to load saved property mapping.", details: mappingError.message, code: mappingError.code }, 500);
     if (!mapping?.cloudbeds_property_id || mapping.mapping_status !== "verified") return json({ stage: "mapping_validation", error: "Only a verified Cloudbeds property mapping can be previewed." }, 409);
-    const candidates = credentialCandidates(propertyId, String(property.name || ""));
+    const candidates = credentialCandidates(propertyId, String(property.name || ""), credentialMode);
     if (!candidates.length) return json({ stage: "cloudbeds_credentials", error: "No Cloudbeds API key is configured for this property." }, 400);
     const pageSize = 100, maxPages = 5;
     let selectedCredential = "", lastError = "", pagesFetched = 0, records: any[] = [], totalReported: number | null = null, responseShape = "unrecognized";
@@ -383,7 +392,7 @@ Deno.serve(async (req: Request) => {
     }).eq("hhg_property_id", propertyId);
     if (resetError) return json({ stage: "mapping_reset", error: "Unable to reset mapping before verification.", details: resetError.message, code: resetError.code }, 500);
 
-    const candidates = credentialCandidates(propertyId, String(property.name || ""));
+    const candidates = credentialCandidates(propertyId, String(property.name || ""), credentialMode);
     if (!candidates.length) return json({
       stage: "cloudbeds_credentials",
       error: "No Cloudbeds API key is configured for this property.",
@@ -476,7 +485,8 @@ Deno.serve(async (req: Request) => {
 
   return json({
     ok: true, phase: "preparation",
-    cloudbeds_credentials_configured: anyCredentialConfigured(),
+    cloudbeds_credentials_configured: Boolean(credentialStatus().group_configured || credentialStatus().individual_configured_count),
+    credential_status: credentialStatus(),
     production_sync_enabled: false, mappings: mappings ?? [],
     latest_sync: latestSync ?? null,
     note: "Status only. No Cloudbeds API request or production data synchronization.",
