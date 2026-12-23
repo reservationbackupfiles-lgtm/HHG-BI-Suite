@@ -3,7 +3,7 @@
  const displayCode=c=>({HPCL:'PCL',HNBR:'NBR',HNBG:'NBG',HNBV:'NBV'}[c]||c);
  const num=v=>Number(v)||0, fmt=v=>Math.round(num(v)).toLocaleString('en-PH');
  const php=v=>'₱'+num(v).toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2});
- const pct=v=>Number.isFinite(v)?(v*100).toFixed(1)+'%':'—';
+ const pct=v=>Number.isFinite(v)?Math.round(v*100)+'%':'—';
  const iso=d=>d.toISOString().slice(0,10);
  const add=(s,n)=>{const d=new Date(s+'T12:00:00');d.setDate(d.getDate()+n);return iso(d);};
  const days=(a,b)=>Math.max(0,Math.round((new Date(b+'T12:00:00')-new Date(a+'T12:00:00'))/86400000)+1);

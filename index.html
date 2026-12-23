@@ -921,6 +921,47 @@ th{font-size:10.5px}
 .users-card .user-table-wrap .user-access:focus-visible{outline:2px solid #176B57!important;outline-offset:3px;border-radius:3px!important}
 .users-card .user-table-wrap button:disabled{opacity:.5;cursor:wait}
 @media(max-width:760px){.users-card .user-table-wrap .user-actions{justify-content:flex-start;gap:14px}}
+
+/* HHG theme preferences: light, dark, system, or scheduled by local time */
+:root{color-scheme:light}
+html[data-theme="dark"]{color-scheme:dark;--ink:#E6EEE9;--sea:#4DB69A;--sun:#D6AD62;--bg:#101815;--line:#2A3932;--mut:#A2B1A9;--up:#62C58B;--dn:#F07870;--card:#18231E}
+html[data-theme="dark"] body,html[data-theme="dark"] #app{background:var(--bg);color:var(--ink)}
+html[data-theme="dark"] main,html[data-theme="dark"] .top h1{color:var(--ink)}
+html[data-theme="dark"] .p,html[data-theme="dark"] .c,html[data-theme="dark"] .upload-card,html[data-theme="dark"] .summary-card,html[data-theme="dark"] .log-card,html[data-theme="dark"] .users-card,html[data-theme="dark"] .box,html[data-theme="dark"] .profile-card,html[data-theme="dark"] .confirm-dialog{background:var(--card);color:var(--ink);border-color:var(--line)}
+html[data-theme="dark"] input,html[data-theme="dark"] select,html[data-theme="dark"] textarea,html[data-theme="dark"] .prop-filter-toggle,html[data-theme="dark"] .prop-filter-menu,html[data-theme="dark"] .prop-filter-actions,html[data-theme="dark"] .prop-filter-actions button,html[data-theme="dark"] .filter-pill{background:#202D26;color:var(--ink);border-color:var(--line)}
+html[data-theme="dark"] table th{background:#202D26;color:#B8C7BE}
+html[data-theme="dark"] table td{background:#18231E;color:#DCE7E0;border-color:#2A3932}
+html[data-theme="dark"] table tr:hover td{background:#223129}
+html[data-theme="dark"] .tab,html[data-theme="dark"] .rst{background:#202D26;color:var(--ink);border-color:var(--line)}
+html[data-theme="dark"] .tab.on{background:var(--sea);color:#07130E}
+html[data-theme="dark"] .prop-filter-actions{border-color:var(--line)}
+html[data-theme="dark"] .profile-card h3,html[data-theme="dark"] .profile-fields label,html[data-theme="dark"] .status-tile b{color:var(--ink)}
+html[data-theme="dark"] .status-tile{background:#202D26;border-color:var(--line)}
+html[data-theme="dark"] .account-menu{background:#18231E;border-color:var(--line);color:var(--ink)}
+html[data-theme="dark"] .account-menu button{color:var(--ink)}
+html[data-theme="dark"] .account-menu button:hover{background:#26372D}
+html[data-theme="dark"] .account-menu button small{color:#A2B1A9}
+#hhgThemeButton{position:fixed;right:18px;bottom:18px;z-index:4000;border:1px solid var(--hhg-gold,#D6AD62);border-radius:999px;background:#063D32;color:#fff;padding:10px 14px;font:700 12px Manrope,system-ui;box-shadow:0 5px 18px #0003;cursor:pointer}
+#hhgThemePanel{position:fixed;right:18px;bottom:68px;z-index:4001;width:min(310px,calc(100vw - 28px));padding:16px;border:1px solid var(--line);border-radius:13px;background:var(--card,#fff);color:var(--ink);box-shadow:0 12px 36px #0003}
+#hhgThemePanel[hidden]{display:none!important}
+#hhgThemePanel h3{margin:0 0 10px;font-size:14px}
+#hhgThemePanel label{margin:10px 0 4px}
+#hhgThemePanel select,#hhgThemePanel input{min-height:36px}
+#hhgThemePanel .hhg-time-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#hhgThemePanel .hhg-theme-note{font-size:11px;color:var(--mut);margin:9px 0 0}
+@media(max-width:760px){#hhgThemeButton{right:12px;bottom:12px}#hhgThemePanel{right:12px;bottom:60px}}
+
+/* Shared control styling keeps page controls consistent across modules. */
+:root{--control-height:40px;--control-radius:7px;--control-border:var(--line);--control-bg:#fff}
+button,select,input,textarea{font-family:inherit}
+input,select,textarea{border:1px solid var(--control-border);border-radius:var(--control-radius);background:var(--control-bg);color:var(--ink)}
+button:not(.nav):not(.cb):not(.cb3):not(.dy):not(.lb):not(.kpi-help-btn){transition:background-color .15s ease,border-color .15s ease,color .15s ease}
+.btn,.tab,.rst,.prop-filter-toggle,.nb,.user-role{min-height:var(--control-height);border-radius:var(--control-radius)}
+.err,.status-error,.dn{color:var(--dn)}
+.status-ok,.up{color:var(--up)}
+html[data-theme="dark"]{--control-bg:#202D26}
+html[data-theme="dark"] .err,html[data-theme="dark"] .status-error,html[data-theme="dark"] .dn{color:var(--dn)}
+html[data-theme="dark"] .status-ok,html[data-theme="dark"] .up{color:var(--up)}
 </style>
 </head>
 <body>
@@ -1075,8 +1116,9 @@ function toast(message, type='success', duration=3200){
 }
 const MN = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'], WD = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 const fmt = n => n==null||isNaN(n) ? '–' : Math.round(n).toLocaleString('en-PH');
-const php = n => n==null||isNaN(n) ? '–' : '₱'+fmt(n);
-const pct = n => n==null||isNaN(n) ? '–' : (n*100).toFixed(1)+'%';
+const numFmt = n => n==null||isNaN(n) ? '–' : Number(n).toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2});
+const php = n => n==null||isNaN(n) ? '–' : '₱'+numFmt(n);
+const pct = n => n==null||isNaN(n) ? '–' : Math.round(n*100)+'%';
 const pad = n => String(n).padStart(2,'0');
 const dim = (y,m) => new Date(y,m,0).getDate();
 const today = () => {
@@ -1206,27 +1248,25 @@ async function recordAuthActivity(action,user){
   if(error)console.warn('[HHG BI] Could not record authentication activity:',error.message);
 }
 let cur = null;
-sb.auth.onAuthStateChange((event, s) => {
-  // A Supabase session restored from browser storage must NOT silently open the dashboard.
-  // Require a fresh, deliberate sign-in through the Login button on every page load.
+sb.auth.onAuthStateChange((event, session) => {
+  // Restore a valid browser session on refresh. A page reload is not a sign-out.
   if(event==='INITIAL_SESSION'){
-    if(s?.user){
+    if(session?.user){
       const isPasswordRecovery = location.hash.includes('type=recovery') || new URLSearchParams(location.search).has('code');
-      if(isPasswordRecovery) return;
-      cur=null;
-      S.user=null;
-      $('#app').hidden=true;
-      $('#login').hidden=false;
-      setTimeout(()=>sb.auth.signOut(),0);
+      if(isPasswordRecovery)return;
+      if(cur!==session.user.id){cur=session.user.id;setTimeout(()=>start(session.user),0);}
     }
     return;
   }
-  if(event==='SIGNED_IN'&&s?.user){S.pendingLoginAuditUser=s.user;}
-  if(event==='PASSWORD_RECOVERY' && s){cur=s.user.id;setTimeout(()=>showPasswordGate('recovery'),0);return;}
-  if (!s){ cur=null; S.user=null; $('#app').hidden=true; $('#login').hidden=false; $('#passwordGate').hidden=true; $('#em').value='';$('#pw').value=''; return; }
-  const meta=s.user.user_metadata||{};
-  const expiresAt=meta.temporary_password_expires_at ? Date.parse(meta.temporary_password_expires_at) : 0;
-  if(meta.must_change_password===true && expiresAt && Date.now()>expiresAt){
+  if(event==='SIGNED_IN'&&session?.user){S.pendingLoginAuditUser=session.user;}
+  if(event==='PASSWORD_RECOVERY'&&session){cur=session.user.id;setTimeout(()=>showPasswordGate('recovery'),0);return;}
+  if(!session){
+    cur=null;S.user=null;$('#app').hidden=true;$('#login').hidden=false;$('#passwordGate').hidden=true;
+    $('#em').value='';$('#pw').value='';return;
+  }
+  const meta=session.user.user_metadata||{};
+  const expiresAt=meta.temporary_password_expires_at?Date.parse(meta.temporary_password_expires_at):0;
+  if(meta.must_change_password===true&&expiresAt&&Date.now()>expiresAt){
     cur=null;
     setTimeout(async()=>{
       await sb.auth.signOut();
@@ -1235,8 +1275,8 @@ sb.auth.onAuthStateChange((event, s) => {
     },0);
     return;
   }
-  if (cur===s.user.id) return;
-  cur = s.user.id; setTimeout(() => start(s.user), 0);
+  if(cur===session.user.id)return;
+  cur=session.user.id;setTimeout(()=>start(session.user),0);
 });
 async function fetchAll(t, mod){
   let out=[], from=0;
@@ -1276,7 +1316,18 @@ async function start(user){
     .eq('id', user.id)
     .maybeSingle();
 
-  const activeColumnUnavailable = profileError && (
+  // Retry a transient authorization failure once with a refreshed access token.
+  if(profileError?.code==='42501'){
+    const refreshed=await sb.auth.refreshSession();
+    if(!refreshed.error){
+      const retry=await sb.from('profiles')
+        .select('role,active,view_from,view_to,first_name,last_name,employee_id')
+        .eq('id',user.id).maybeSingle();
+      p=retry.data;profileError=retry.error;
+    }
+  }
+
+  const activeColumnUnavailable = (
     ['42703','PGRST204','PGRST200'].includes(profileError.code) ||
     /column .*active.* does not exist|could not find .*active.* column|schema cache/i.test(profileError.message || '')
   );
@@ -1767,18 +1818,18 @@ function recon(){
       <p class="rm-filter-note">${escapeHtml(periodLabel)}</p>
       <p class="rm-filter-note">Duplicate-import control: ${fmt(excludedDuplicateRows)} November source rows excluded for HHO, JBH and HNBG because they are already represented in their reconciled historical files. The same source file remains included for the other properties.</p>
       <div class="rm-kpis rm-kpis-primary" id="rmOverview">
-        <div class="c rm-kpi-main"><small>ROOM REVENUE</small><b>${money(roomRevenue)}</b><i>${fmt(roomRows.length)} posted room-charge records · Service Date</i></div>
-        <div class="c"><small>ANCILLARY REVENUE</small><b>${money(ancillary)}</b><i>Items, add-ons and services · signed amount</i></div>
-        <div class="c"><small>TOTAL REVENUE</small><b>${money(roomRevenue+ancillary)}</b><i>Room Revenue + Ancillary Revenue · excludes taxes and fees</i></div>
-        <div class="c"><small>TAXES</small><b>${money(taxes)}</b><i>Separate from room revenue</i></div>
-        <div class="c"><small>FEES</small><b>${money(fees)}</b><i>Separate from room revenue</i></div>
+        <div class="c rm-kpi-main kpi-help"><small>ROOM REVENUE</small><button type="button" class="kpi-help-btn" aria-label="Explain room revenue" aria-expanded="false" title="What does this KPI read?">?</button><span class="kpi-help-pop"><strong>Reads:</strong> Posted transaction records classified as Room Revenue, excluding voided records. Amounts use signed debit less credit and are grouped by Service Date. Current property and date filters apply.</span><b>${money(roomRevenue)}</b><i>${fmt(roomRows.length)} posted room-charge records · Service Date</i></div>
+        <div class="c kpi-help"><small>ANCILLARY REVENUE</small><button type="button" class="kpi-help-btn" aria-label="Explain ancillary revenue" aria-expanded="false" title="What does this KPI read?">?</button><span class="kpi-help-pop"><strong>Reads:</strong> Filtered transaction records classified as Ancillary Revenue. Uses signed debit less credit. Includes items, add-ons and services; excludes taxes and fees.</span><b>${money(ancillary)}</b><i>Items, add-ons and services · signed amount</i></div>
+        <div class="c kpi-help"><small>TOTAL REVENUE</small><button type="button" class="kpi-help-btn" aria-label="Explain total revenue" aria-expanded="false" title="What does this KPI read?">?</button><span class="kpi-help-pop"><strong>Formula:</strong> Room Revenue + Ancillary Revenue. <strong>Reads:</strong> The two classified revenue groups in the filtered transaction population. Taxes and fees are excluded.</span><b>${money(roomRevenue+ancillary)}</b><i>Room Revenue + Ancillary Revenue · excludes taxes and fees</i></div>
+        <div class="c kpi-help"><small>TAXES</small><button type="button" class="kpi-help-btn" aria-label="Explain taxes" aria-expanded="false" title="What does this KPI read?">?</button><span class="kpi-help-pop"><strong>Reads:</strong> Absolute amounts from filtered records classified as Taxes. Shown separately and not included in Total Revenue.</span><b>${money(taxes)}</b><i>Separate from room revenue</i></div>
+        <div class="c kpi-help"><small>FEES</small><button type="button" class="kpi-help-btn" aria-label="Explain fees" aria-expanded="false" title="What does this KPI read?">?</button><span class="kpi-help-pop"><strong>Reads:</strong> Absolute amounts from filtered records classified as Fees. Shown separately and not included in Total Revenue.</span><b>${money(fees)}</b><i>Separate from room revenue</i></div>
       </div>
       <div class="rm-kpis rm-kpis-secondary">
-        <div class="c"><small>PAYMENTS RECEIVED</small><b>${money(payments)}</b><i>Payments recorded in Cloudbeds · not revenue</i></div>
-        <div class="c"><small>REFUNDS</small><b>${money(refunds)}</b><i>Shown separately</i></div>
-        <div class="c"><small>ADJUSTMENTS</small><b>${money(adjustments)}</b><i>Signed debit less credit</i></div>
-        <div class="c"><small>INTER-ENTITY RECORDS</small><b>${fmt(interEntityRows.length)}</b><i>${money(interEntityNet)} net · excluded from external revenue</i></div>
-        <div class="c"><small>UNCLASSIFIED RECORDS</small><b>${fmt(unclassified.length)}</b><i>Require mapping review</i></div>
+        <div class="c kpi-help"><small>PAYMENTS RECEIVED</small><button type="button" class="kpi-help-btn" aria-label="Explain payments received" aria-expanded="false" title="What does this KPI read?">?</button><span class="kpi-help-pop"><strong>Reads:</strong> Absolute amounts from filtered transaction records classified as Payments. This tracks cash/payment activity, not earned revenue, so it is not added to Total Revenue.</span><b>${money(payments)}</b><i>Payments recorded in Cloudbeds · not revenue</i></div>
+        <div class="c kpi-help"><small>REFUNDS</small><button type="button" class="kpi-help-btn" aria-label="Explain refunds" aria-expanded="false" title="What does this KPI read?">?</button><span class="kpi-help-pop"><strong>Reads:</strong> Absolute amounts from filtered transaction records classified as Refunds. Displayed separately from revenue and payments.</span><b>${money(refunds)}</b><i>Shown separately</i></div>
+        <div class="c kpi-help"><small>ADJUSTMENTS</small><button type="button" class="kpi-help-btn" aria-label="Explain adjustments" aria-expanded="false" title="What does this KPI read?">?</button><span class="kpi-help-pop"><strong>Reads:</strong> Filtered records classified as Adjustments, calculated as signed debit less credit. A positive or negative net value is possible.</span><b>${money(adjustments)}</b><i>Signed debit less credit</i></div>
+        <div class="c kpi-help"><small>INTER-ENTITY RECORDS</small><button type="button" class="kpi-help-btn" aria-label="Explain inter-entity records" aria-expanded="false" title="What does this KPI read?">?</button><span class="kpi-help-pop"><strong>Reads:</strong> Count of filtered records classified as Inter-Entity. The net amount is signed debit less credit. Excluded from external revenue to avoid treating internal transfers as guest revenue.</span><b>${fmt(interEntityRows.length)}</b><i>${money(interEntityNet)} net · excluded from external revenue</i></div>
+        <div class="c kpi-help"><small>UNCLASSIFIED RECORDS</small><button type="button" class="kpi-help-btn" aria-label="Explain unclassified records" aria-expanded="false" title="What does this KPI read?">?</button><span class="kpi-help-pop"><strong>Reads:</strong> Filtered transaction records that do not match the current transaction classification rules. These require mapping review and are not included in the revenue categories until classified.</span><b>${fmt(unclassified.length)}</b><i>Require mapping review</i></div>
       </div>
       <div class="rm-section-grid" id="rmBreakdown">
         <section class="p"><div class="rm-panel-title"><div><h3>Room revenue by property</h3><p>Posted room charges attributed to service date.</p></div></div>
@@ -1964,6 +2015,15 @@ function api(){
   const propertyOptions=(S.props||[]).map(p=>'<option value="'+escapeHtml(String(p.id))+'">'+escapeHtml(p.name||String(p.id))+'</option>').join('');
   $('#view').innerHTML=`
     <section class="p">
+      <h3>Cloudbeds API connection mode</h3>
+      <p class="note">Choose which server-side credential set the connection tests and previews will use. The mode is explicit: Group mode never falls back to an individual key, and Individual mode never uses the group key.</p>
+      <div role="tablist" aria-label="Cloudbeds API mode" style="display:flex;gap:8px;margin:12px 0">
+        <button class="btn" id="cbModeGroup" type="button" role="tab" aria-selected="true">Group API · All authorized properties</button>
+        <button class="btn" id="cbModeIndividual" type="button" role="tab" aria-selected="false">Individual API · Per property</button>
+      </div>
+      <p id="cbModeDescription" class="note">Group mode selected. Configure CLOUDBEDS_GROUP_API_KEY in Supabase Edge Function Secrets when Cloudbeds issues the group credential.</p>
+    </section>
+    <section class="p">
       <h3>Universal Cloudbeds API integration</h3>
       <p class="note">One shared connector supports all HHG properties. Select a property for a read-only connection test or reservation preview, or preview every property with a verified mapping. This does not import or modify production reporting data.</p>
       <div style="display:flex;gap:10px;align-items:end;flex-wrap:wrap">
@@ -1971,6 +2031,7 @@ function api(){
         <button class="btn" id="cbBackendCheck" type="button">Check Supabase backend</button>
         <button class="btn" id="cbTestProperty" type="button">Test selected property</button>
         <button class="btn" id="cbPreviewProperty" type="button">Preview reservations · Read-only</button>
+        <button class="btn" id="cbImportStaging" type="button">Initial import · Staging only</button>
         <button class="btn" id="cbPreviewAll" type="button">Preview all verified properties</button>
       </div>
       <p id="cbBackendResult" class="note" role="status" aria-live="polite">Not tested in this session.</p>
@@ -1989,9 +2050,27 @@ function api(){
       <button class="btn" disabled type="button">Production sync · Disabled pending validation</button>
     </section>`;
   $('#cbBackendCheck').onclick=checkCloudbedsBackend;
+  let cloudbedsMode='group';
+  const modeDescription=$('#cbModeDescription');
+  const setCloudbedsMode=mode=>{
+    cloudbedsMode=mode;
+    window.__hhgCloudbedsMode=mode;
+    const group=mode==='group';
+    $('#cbModeGroup').setAttribute('aria-selected',String(group));
+    $('#cbModeIndividual').setAttribute('aria-selected',String(!group));
+    $('#cbModeGroup').style.background=group?'var(--sea)':'var(--ink)';
+    $('#cbModeIndividual').style.background=!group?'var(--sea)':'var(--ink)';
+    modeDescription.textContent=group
+      ?'Group mode selected. Uses only CLOUDBEDS_GROUP_API_KEY. It must have access to each HHG property.'
+      :'Individual mode selected. Uses CLOUDBEDS_PROPERTY_API_KEY_<HHG property database ID>; the existing legacy JBH key remains available for JBH only.';
+    $('#cbUniversalResult').textContent='Mode changed to '+(group?'Group API':'Individual API')+'. Run a connection test to verify access.';
+  };
+  $('#cbModeGroup').onclick=()=>setCloudbedsMode('group');
+  $('#cbModeIndividual').onclick=()=>setCloudbedsMode('individual');
+  setCloudbedsMode('group');
   const selectedId=()=>Number($('#cbSelectedProperty')?.value);
   const runOne=async(propertyId,action)=>{
-    const result=await cloudbedsAdminRequest({action,hhg_property_id:Number(propertyId)});
+    const result=await cloudbedsAdminRequest({action,hhg_property_id:Number(propertyId),credential_mode:cloudbedsMode});
     if(!result?.ok)throw Error(result?.error||'Cloudbeds request did not pass.');
     return result;
   };
@@ -2005,6 +2084,26 @@ function api(){
       toast('Cloudbeds connection test passed.');
     }catch(err){output.textContent='Connection test failed: '+(err?.message||String(err));toast('Cloudbeds connection test failed.','error',6000);}
     finally{button.disabled=false;button.textContent='Test selected property';}
+  };
+  $('#cbImportStaging').onclick=async()=>{
+    const button=$('#cbImportStaging'),propertyId=selectedId();
+    button.disabled=true;button.textContent='Importing…';
+    let page=1,total=null,records=0,batches=0;
+    output.textContent='Starting reservation import into isolated staging. Production reporting tables will not be changed.';
+    try{
+      while(batches<100){
+        const r=await cloudbedsAdminRequest({action:'sync_reservations_batch',hhg_property_id:propertyId,credential_mode:cloudbedsMode,start_page:page,max_pages:5});
+        if(!r?.ok)throw Error(r?.error||'Staging import failed.');
+        records+=Number(r.rows_fetched||0);batches++;page=Number(r.next_page||page+Number(r.pages_fetched||0));total=r.total_records_reported??total;
+        output.textContent='Staging import in progress\nProperty: '+r.property+'\nPages processed: '+(page-1)+'\nRecords fetched this run: '+records+'\nCloudbeds total: '+(total??'not reported')+'\nBatches: '+batches+'\nDestination: '+r.destination+'\nProduction tables unchanged.';
+        if(r.done)break;
+        if(!r.pages_fetched)throw Error('No page progress returned; stopping to prevent an infinite loop.');
+      }
+      if(batches>=100)throw Error('Safety limit reached. Review staging before resuming.');
+      output.textContent+='\n\nStaging import finished. Fetched: '+records+'; Cloudbeds reported total: '+(total??'unknown')+'. Production reporting tables were not changed.';
+      toast('Cloudbeds staging import completed. Validate before production use.');
+    }catch(err){output.textContent+='\n\nImport stopped: '+(err?.message||String(err))+'\nFetched this run: '+records+'\nProduction reporting tables were not changed.';toast('Staging import stopped. See details.','error',7000);}
+    finally{button.disabled=false;button.textContent='Initial import · Staging only';}
   };
   $('#cbPreviewProperty').onclick=async()=>{
     const button=$('#cbPreviewProperty');button.disabled=true;button.textContent='Previewing…';
@@ -2179,7 +2278,7 @@ function agg(y, months, cs){
 const monthsFor = (y,m,cs) => m!=='ALL' ? [+m] : [...new Set(S.adr.filter(r=>r.year==y && cs.includes(r.property) && (+r.rooms_sold||+r.room_revenue)).map(r=>r.month))];
 function kc(t,a,b,f,pts){
   const d=a-b, g=b?d/b:NaN, c=isNaN(d)?'':d>=0?'up':'dn', ar=d>=0?'▲':'▼';
-  const dt = isNaN(d) ? '' : `${ar} ${pts?(Math.abs(d)*100).toFixed(1)+' pts':f(Math.abs(d))}${isNaN(g)?'':' · '+(Math.abs(g)*100).toFixed(1)+'%'}`;
+  const dt = isNaN(d) ? '' : `${ar} ${pts?Math.round(Math.abs(d)*100)+' pts':f(Math.abs(d))}${isNaN(g)?'':' · '+Math.round(Math.abs(g)*100)+'%'}`;
   const ff=filt(), period=ff.month==='ALL'?'all months':MN[+ff.month-1], propLabel=S.selectedProps===null?'all properties':selectedCodes().map(code=>S.props.find(p=>p.code===code)?.name||code).join(', ');
   const basis={
     'Room revenue':`Total room revenue recorded in the ADR daily reports for ${period} ${ff.year}, covering ${propLabel}. This KPI follows the selected Dashboard filters. Cancelled revenue is monitored separately in Daily Pickup and is not automatically added to this ADR-based figure.`,
@@ -2191,13 +2290,19 @@ function kc(t,a,b,f,pts){
   const tip=(basis[t]||`${t} for ${period} ${ff.year}, covering ${propLabel}.`).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
   return `<div class="c kpi-help"><small>${t}</small><button type="button" class="kpi-help-btn" aria-label="Show ${t} explanation" aria-expanded="false" title="Click for KPI explanation">?</button><span class="kpi-help-pop" role="tooltip">${tip}</span><b>${f(a)}</b><i>Last year ${f(b)}</i><i class="${c}">${dt}</i></div>`;
 }
-function mk(id, type, labels, sets, fm, horiz){
+function kpiHelp(label,value,detail,sub=''){
+ const esc=x=>String(x??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+ return '<div class="c kpi-help"><small>'+esc(label)+'</small><button type="button" class="kpi-help-btn" aria-label="Explain '+esc(label)+'" aria-expanded="false" title="What does this KPI read?">?</button><span class="kpi-help-pop">'+detail+'</span><b>'+value+'</b>'+(sub?'<i>'+esc(sub)+'</i>':'')+'</div>';
+}
+function mk(id, type, labels, sets, fm, horiz, percentAxis=false){
+  const axis=horiz?'x':'y';
   charts.push(new Chart($(id), {type, data:{labels, datasets:sets},
     options:{indexAxis:horiz?'y':'x', maintainAspectRatio:false, interaction:{mode:'index',axis:horiz?'y':'x',intersect:false},
-      plugins:{tooltip:{callbacks:{label:c=>c.dataset.label+': '+fm(horiz?c.parsed.x:c.parsed.y)}}}, scales:{[horiz?'x':'y']:{ticks:{callback:v=>fm(v)}}}}}));
+      plugins:{tooltip:{callbacks:{label:c=>c.dataset.label+': '+fm(horiz?c.parsed.x:c.parsed.y)}}},
+      scales:{[axis]:{beginAtZero:true,ticks:{...(percentAxis?{stepSize:0.1}:{ }),callback:v=>fm(v)}}}}}));
 }
 const ds = (label,data,c) => ({label, data, backgroundColor:c, borderColor:c});
-const C1='#075B46', C2='#D6AD62', C3='#063D32', mfmt = v => v>=1e6 ? (v/1e6).toFixed(1)+'M' : fmt(v);
+const C1='#075B46', C2='#D6AD62', C3='#063D32', mfmt = v => v>=1e6 ? (v/1e6).toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2})+'M' : numFmt(v);
 
 /* Dashboard */
 function dash(){
@@ -2226,8 +2331,8 @@ function dash(){
   const mm = Array.from({length:12},(_,i)=>i+1);
   mk('#c0','bar',MN,[ds(y,mm.map(m=>agg(y,[m],cs).rev||null),C1),ds(y-1,mm.map(m=>agg(y-1,[m],cs).rev||null),C2)],mfmt);
   const ps = S.props.filter(p=>p.total_rooms>0&&selectedCodes().includes(p.code)), a = ps.map(p=>agg(y,msA,[p.code])), b = ps.map(p=>agg(y-1,msA,[p.code]));
-  const spec = {occ:['occ',v=>(+v*100).toFixed(1)+'%'],rev:['rev',mfmt],adr:['adr',php],rvp:['revpar',php]};
-  for (const k in spec){ const [m,fm]=spec[k]; mk('#c_'+k,'bar',ps.map(p=>p.name),[ds(y,a.map(x=>x[m]),C1),ds(y-1,b.map(x=>x[m]),C2)],fm,true); }
+  const spec = {occ:['occ',v=>Math.round(+v*100)+'%'],rev:['rev',mfmt],adr:['adr',php],rvp:['revpar',php]};
+  for (const k in spec){ const [m,fm]=spec[k]; mk('#c_'+k,'bar',ps.map(p=>p.name),[ds(y,a.map(x=>x[m]),C1),ds(y-1,b.map(x=>x[m]),C2)],fm,true,k==='occ'); }
 }
 
 /* Daily Pickup: reservations by booking date and cancellations by cancellation date */
@@ -2282,7 +2387,7 @@ function bindDailyPickup(){
     }
     const canvas=$('#dailyPickupChart'); if(!canvas)return;
     const existing=charts.find(c=>c.canvas===canvas); if(existing){existing.destroy();charts=charts.filter(c=>c!==existing)}
-    const chart=new Chart(canvas,{type:'bar',data:{labels,datasets},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{position:'bottom',labels:{usePointStyle:true,boxWidth:8}},tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${mode==='Total'?fmt(c.parsed.y):php(c.parsed.y)}`}}},scales:{x:{grid:{display:false}},y:{beginAtZero:true,ticks:{callback:v=>mode==='Total'?fmt(v):v>=1e6?(v/1e6).toFixed(1)+'M':fmt(v)}}}}});
+    const chart=new Chart(canvas,{type:'bar',data:{labels,datasets},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{position:'bottom',labels:{usePointStyle:true,boxWidth:8}},tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${mode==='Total'?fmt(c.parsed.y):php(c.parsed.y)}`}}},scales:{x:{grid:{display:false}},y:{beginAtZero:true,ticks:{callback:v=>mode==='Total'?fmt(v):v>=1e6?(v/1e6).toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2})+'M':fmt(v)}}}}});
     charts.push(chart);
     const totalEl=$('#dailyPickupSummary');
     if(totalEl) totalEl.innerHTML=mode==='Revenue'?`<span class="up">Booked value: ${php(totalBooked)}</span><span class="dn">Cancelled: ${php(totalCancelled)}</span><span style="color:#D6AD62">Rebooked: ${php(totalRebooked)}</span><strong>Booked less cancelled: ${php(totalNet)}</strong>`:mode==='By Hotel'||mode==='By Source'?`<span class="up">Booked: ${php(totalBooked)}</span><span class="dn">Cancelled: ${php(totalCancelled)}</span>`:`<span class="up">Bookings: ${fmt(reservations.length)}</span><span class="dn">Cancellations: ${fmt(cancellations.length)}</span>`;
@@ -2301,14 +2406,14 @@ function compare(){
   const f=filt(), y=+f.year, cs=selectedCodes(), ms=monthsFor(y,'ALL',cs), A=[y-1,y,y+1].map(v=>agg(v,ms,cs));
   const row = (l,k,fm,pts) => {
     const d=A[1][k]-A[0][k], g=A[0][k]?d/A[0][k]:NaN, c=d>=0?'up':'dn', cell=a=>a.sold>0?fm(a[k]):'–';
-    return `<tr><td>${l}</td><td>${cell(A[0])}</td><td>${cell(A[1])}</td><td>${cell(A[2])}</td><td class="${c}">${isNaN(d)?'–':(d>=0?'▲ ':'▼ ')+(pts?(Math.abs(d)*100).toFixed(1)+' pts':fm(Math.abs(d)))}</td><td class="${c}">${isNaN(g)?'–':(Math.abs(g)*100).toFixed(1)+'%'}</td></tr>`;
+    return `<tr><td>${l}</td><td>${cell(A[0])}</td><td>${cell(A[1])}</td><td>${cell(A[2])}</td><td class="${c}">${isNaN(d)?'–':(d>=0?'▲ ':'▼ ')+(pts?Math.round(Math.abs(d)*100)+' pts':fm(Math.abs(d)))}</td><td class="${c}">${isNaN(g)?'–':Math.round(Math.abs(g)*100)+'%'}</td></tr>`;
   };
   const mm = Array.from({length:12},(_,i)=>i+1), ser = [y-1,y,y+1].map(v=>mm.map(m=>agg(v,[m],cs).rev||null));
   $('#view').innerHTML = filterBar(true)+`<div class="p"><h3>Last year, this year and next year</h3><table><tr><th>Metric</th><th>${y-1}</th><th>${y}</th><th>${y+1} on the books</th><th>${y} vs ${y-1}</th><th>Growth</th></tr>
   ${row('Room revenue','rev',php)}${row('Occupancy','occ',pct,1)}${row('ADR','adr',php)}${row('RevPAR','revpar',php)}${row('Rooms sold','sold',fmt)}</table>
   <p class="note">Next year shows bookings already in the ADR report for ${y+1}. Months compared: those with ${y} data.</p></div>
   <div class="p"><h3>Room revenue by month</h3><div class="ch"><canvas id="c0"></canvas></div></div>
-  <div class="p"><h3>Monthly amounts, ₱ millions</h3>${tbl(['Year',...MN],[y-1,y,y+1].map((v,i)=>[v,...ser[i].map(x=>x?(x/1e6).toFixed(1):'–')]))}</div>`;
+  <div class="p"><h3>Monthly amounts, ₱ millions</h3>${tbl(['Year',...MN],[y-1,y,y+1].map((v,i)=>[v,...ser[i].map(x=>x?(x/1e6).toFixed(2):'–')]))}</div>`;
   bind(['year'], compare);
   mk('#c0','line',MN,[y-1,y,y+1].map((v,i)=>({...ds(v,ser[i],[C2,C1,C3][i]),tension:.25,borderDash:i===2?[6,5]:[]})),mfmt);
 }
@@ -2342,8 +2447,8 @@ function pace(){
   const uploadMonthParts=todayDate.split('-').map(Number);
   const uploadMonthDays=dim(uploadMonthParts[0],uploadMonthParts[1]);
   const snapshots=Array.from({length:uploadMonthDays},(_,i)=>new Date(Date.UTC(uploadMonthParts[0],uploadMonthParts[1]-1,i+1)).toISOString().slice(0,10));
-  const fmt=n=>Number(n||0).toLocaleString('en-PH');
-  const pct=n=>Number.isFinite(n)?(n*100).toFixed(1)+'%':'–';
+  const fmt=n=>Math.round(Number(n||0)).toLocaleString('en-PH');
+  const pct=n=>Number.isFinite(n)?Math.round(n*100)+'%':'–';
   const sign=n=>n>0?'+':n<0?'−':'';
   const dateLabel=d=>new Date(d+'T00:00:00').toLocaleDateString('en-PH',{month:'short',day:'numeric'});
   const byProp=new Map();
@@ -2404,10 +2509,10 @@ function pace(){
   const latestText=latestUpload||'No ADR snapshot';
   $('#view').innerHTML=controls+
     '<div class="cards">'+
-    '<div class="c"><small>Room nights on the books</small><b>'+(monthRows.length?fmt(latestTotal):'–')+'</b><i>latest upload: '+latestText+'</i></div>'+
-    '<div class="c"><small>Occupancy for the month</small><b>'+(monthRows.length?pct(capacity?latestTotal/capacity:NaN):'–')+'</b><i>of '+fmt(capacity)+' room nights</i></div>'+
-    '<div class="c"><small>Added since the previous upload</small><b class="'+(added>=0?'up':'dn')+'">'+(comparable.length?sign(added)+fmt(Math.abs(added)):'–')+'</b><i>'+(comparable.length?fmt(prior)+' before (comparable properties)':'Need at least two snapshots')+'</i></div>'+
-    (S.role==='admin'?'<div class="c"><small>Missing uploads</small><b class="'+(missing?'dn':'')+'">'+missing+'</b><i>'+(missing?'Missing latest upload: '+props.filter(p=>!byProp.get(p.code).rows.some(r=>r.snapshot_date===latestUpload)).map(p=>p.code).join(', '):'All selected properties have a snapshot')+'</i></div>':'')+'</div>'+
+    kpiHelp('Room nights on the books',monthRows.length?fmt(latestTotal):'–','Latest ADR upload: '+latestText+'<br><strong>Reads:</strong> Sum of Accommodations Booked (room nights) in the latest uploaded ADR snapshot for the selected stay month and properties.')+
+    kpiHelp('Occupancy for the month',monthRows.length?pct(capacity?latestTotal/capacity:NaN):'–','<strong>Formula:</strong> Latest booked room nights ÷ total room-night capacity × 100.<br><strong>Reads:</strong> Room nights on the books and property inventory × days in the selected stay month.')+
+    kpiHelp('Added since the previous upload',comparable.length?sign(added)+fmt(Math.abs(added)):'–',(comparable.length?fmt(prior)+' before (comparable properties)':'Need at least two snapshots')+'<br><strong>Reads:</strong> Difference between the latest and previous available ADR snapshots, comparing properties with both uploads.')+
+    (S.role==='admin'?kpiHelp('Missing uploads',String(missing),(missing?'Properties without the latest snapshot: '+props.filter(p=>!byProp.get(p.code).rows.some(r=>r.snapshot_date===latestUpload)).map(p=>p.code).join(', '):'All selected properties have a snapshot')+'<br><strong>Reads:</strong> ADR snapshot availability for each selected property.'):'')+'</div>'+
     '<div class="p"><h3>Room nights on the books for '+reportMonthLabel(stay)+', by upload day</h3>'+
     (monthRows.length?'<div class="daygrid-scroll"><table class="dm">'+head+'<tbody>'+body+'</tbody></table></div>'+
     '<p class="note">Pace is based on the Accommodations Booked values in each uploaded ADR report. Columns show each upload date in the current calendar month. The selected stay month controls the Accommodations Booked figures shown in those columns (including 2027 stay months). Past dates without a report are marked no upload; future upload dates remain blank. Each column is an upload date; values show total booked room nights and percentage of monthly room-night capacity. The bottom row shows the net increase or decrease since the previous available upload. Green = increase; red = decrease. A blank/no upload means no ADR file was recorded for that property and date.</p>':
@@ -2545,7 +2650,7 @@ function reportNumber(value, digits=2){
 }
 function reportCell(value, header){
   if(value===null||value===undefined||value==='') return '—';
-  if(header==='Occupancy on Books'||header==='Occupancy') return `${(Number(value)*100).toFixed(2)}%`;
+  if(header==='Occupancy on Books'||header==='Occupancy') return `${Math.round(Number(value)*100)}%`;
   if(header==='ADR'||header==='RevPAR') return reportNumber(value,2);
   return reportEsc(value);
 }
@@ -2645,7 +2750,7 @@ function exportReportExcel(){
 function exportReportCSV(){
   const data=buildReportData();
   const csvRows=data.rows.map(row=>Object.fromEntries(data.headers.map(h=>[
-    h,(h==='Occupancy'||h==='Occupancy on Books')&&row[h]!=null?`${(Number(row[h])*100).toFixed(2)}%`:
+    h,(h==='Occupancy'||h==='Occupancy on Books')&&row[h]!=null?`${Math.round(Number(row[h])*100)}%`:
       (h==='ADR'||h==='RevPAR')&&row[h]!=null?reportNumber(row[h],2):row[h]
   ])));
   const ws=XLSX.utils.json_to_sheet(csvRows,{header:data.headers});
@@ -2698,9 +2803,12 @@ function res(){
   const bookingOptions=[['ALL','All months'],...bookingMonths.map(m=>[m,reportMonthLabel(m)])];
   $('#view').innerHTML = `<div class="bar">${sharedPropertyFilter()}<div class="pill">Booking Month <select id="resBookingMonth" aria-label="Booking month">${opts(bookingOptions,bookingMonth)}</select></div>${chip('book','Booking date')}${chip('cin','Check-in date')}${chip('cout','Check-out date')}${spill('st','Status',[['ALL','All'],...stats.map(x=>[x,x])],f.st)}${spill('sr','Source',[['ALL','All'],...srcs.map(x=>[x,x])],f.sr)}<button class="rst" data-a="rs">Reset filters</button></div>
   <p class="note" style="margin:-6px 0 16px">Showing ${fmt(rs.length)} reservations: ${parts.join(' · ')}. Every number on this page follows these filters.</p>
-  <div class="cards"><div class="c"><small>Bookings</small><b>${fmt(T.n)}</b><i>in the selected filters</i></div><div class="c"><small>Cancelled</small><b>${fmt(T.c)}</b><i>${pct(T.n?T.c/T.n:NaN)} of bookings</i></div>
-  <div class="c"><small>Room nights</small><b>${fmt(T.nt)}</b><i>booked</i></div><div class="c"><small>Cancelled nights</small><b>${fmt(T.cn)}</b><i>${pct(T.nt?T.cn/T.nt:NaN)} of room nights</i></div>
-  <div class="c"><small>Booked revenue</small><b>${php(T.rev)}</b><i>excluding cancelled</i></div></div>
+  <div class="cards">
+  ${kpiHelp('Bookings',fmt(T.n),'<strong>Reads:</strong> Reservation records matching the selected property, booking month, booking date, check-in, check-out, status and source filters. Each record counts as one booking.','in the selected filters')}
+  ${kpiHelp('Cancelled',fmt(T.c),'<strong>Reads:</strong> Matching reservation records whose status is Cancelled. <strong>Rate:</strong> Cancelled bookings ÷ all matching bookings × 100.',pct(T.n?T.c/T.n:NaN)+' of bookings')}
+  ${kpiHelp('Room nights',fmt(T.nt),'<strong>Reads:</strong> Sum of room_nights across all matching reservation records, including cancelled records.','booked')}
+  ${kpiHelp('Cancelled nights',fmt(T.cn),'<strong>Reads:</strong> Sum of room_nights for matching records with Cancelled status. <strong>Rate:</strong> Cancelled nights ÷ all matching room nights × 100.',pct(T.nt?T.cn/T.nt:NaN)+' of room nights')}
+  ${kpiHelp('Booked revenue',php(T.rev),'<strong>Reads:</strong> Sum of grand_total for matching reservations excluding records with Cancelled status.','excluding cancelled')}</div>
   ${dayGrid(rs.filter(r=>!Cn(r)), {kind:'b',mkey:'bm',title:'Daily bookings received, by booking day',dayLabel:'Booking day',l0:'Bookings',l2:'Revenue (₱)',vlabel:'Total',key:r=>r.booking_date,val:r=>+r.grand_total||0,note:'One column per day the bookings were received. Each hotel shows bookings, room nights and revenue. Cancelled bookings are not counted.'})}
   <div class="p res-scroll-card"><h3>Reservations and cancellations by month (check-in month)</h3><div class="res-table-scroll">${tbl(hd('Check-in month'),[...grp(r=>(r.check_in||'').slice(0,7)).map(([k,a])=>line(k?MN[+k.slice(5)-1]+' '+k.slice(0,4):'–',st(a))),line('<b>Total</b>',T)])}</div></div>
   <div class="two"><div class="p"><h3>By property</h3>${tbl(hd('Property'),byP.map(([n,s])=>line(n,s)))}</div>
@@ -2739,11 +2847,11 @@ const all = S.res.map(r => ({...r, src:normalizeSource(r.source)}));
   const cx = rs.filter(Cn), N = cx.length, L = sum(cx,lost), nights = sum(rs,r=>+r.room_nights||0);
   const avgW = a => avg(a.map(lead).filter(x=>x!=null));
   const cards = `<div class="cards">
-    <div class="c"><small>Cancelled bookings</small><b>${fmt(N)}</b><i>${pct(rs.length?N/rs.length:NaN)} of ${fmt(rs.length)} bookings</i></div>
-    <div class="c"><small>Cancelled booking value</small><b class="dn">${php(L)}</b><i>from cancelled bookings</i></div>
-    <div class="c"><small>Average cancelled booking value</small><b>${php(N?L/N:NaN)}</b><i>cancelled booking value ÷ cancelled bookings</i></div>
-    <div class="c"><small>Cancelled room nights</small><b>${fmt(sum(cx,r=>+r.room_nights||0))}</b><i>${pct(nights?sum(cx,r=>+r.room_nights||0)/nights:NaN)} of room nights</i></div>
-    <div class="c"><small>Average window</small><b>${isNaN(avgW(cx))?'–':Math.round(avgW(cx))+' days'}</b><i>booking to check-in, cancelled</i></div>
+    ${kpiHelp('Cancelled bookings',fmt(N),'<strong>Reads:</strong> Matching reservations with Cancelled status. <strong>Rate:</strong> Cancelled bookings ÷ all matching reservations × 100.',pct(rs.length?N/rs.length:NaN)+' of '+fmt(rs.length)+' bookings')}
+    ${kpiHelp('Cancelled booking value',php(L),'<strong>Reads:</strong> Sum of suggested_deposit for cancelled reservations. This is the dashboard’s estimated value lost measure, not necessarily the full booking total.','from cancelled bookings')}
+    ${kpiHelp('Average cancelled booking value',php(N?L/N:NaN),'<strong>Formula:</strong> Cancelled booking value ÷ cancelled bookings. Uses suggested_deposit values.','cancelled booking value ÷ cancelled bookings')}
+    ${kpiHelp('Cancelled room nights',fmt(sum(cx,r=>+r.room_nights||0)),'<strong>Reads:</strong> Sum of room_nights on cancelled reservations. <strong>Rate:</strong> Cancelled room nights ÷ all matching room nights × 100.',pct(nights?sum(cx,r=>+r.room_nights||0)/nights:NaN)+' of room nights')}
+    ${kpiHelp('Average window',isNaN(avgW(cx))?'–':Math.round(avgW(cx))+' days','<strong>Formula:</strong> Average of check-in date minus booking date for cancelled reservations, in days. Negative values are floored to zero.','booking to check-in, cancelled')}
 </div>`;
   const maxC = Math.max(1, ...WIN.map(w=>cx.filter(r=>wname(r)===w[0]).length));
   const winRows = WIN.map(w => { const a=cx.filter(r=>wname(r)===w[0]), v=sum(a,lost);
@@ -2797,7 +2905,7 @@ const all = S.res.map(r => ({...r, src:normalizeSource(r.source)}));
   const pieBackground=pieSegments.length
     ? `conic-gradient(${pieSegments.map(x=>`${x.color} ${x.from}% ${x.to}%`).join(',')})`
     : '#e7edf0';
-  const pieLegend=pieSegments.map(x=>`<div class="pie-legend-item"><span class="pie-dot" style="background:${x.color}"></span><span>${x.name}</span><b>${fmt(x.count)}</b><small>${x.pct.toFixed(1)}%</small></div>`).join('');
+  const pieLegend=pieSegments.map(x=>`<div class="pie-legend-item"><span class="pie-dot" style="background:${x.color}"></span><span>${x.name}</span><b>${fmt(x.count)}</b><small>${Math.round(x.pct)}%</small></div>`).join('');
   const cell = n => n ? `<div style="margin:-8px -10px;padding:8px 10px;background:rgba(14,124,134,${(0.12+0.45*n/maxM).toFixed(2)})"><b>${n}</b></div>` : '<span class="mu">–</span>';
   const mcount = (s,w) => cx.filter(r=>canonicalIndividualSource(r.src)===s && wname(r)===w).length;
   const maxM = Math.max(1, ...srcList.flatMap(s=>WIN.map(w=>mcount(s,w[0]))));
@@ -3193,54 +3301,90 @@ document.addEventListener('change', e => {
   const k=e.target.dataset.s; if (k){ S.pk[k]=+e.target.value; show(S.view); }
 });
 
-  /* Enforce a 30-minute inactivity timeout only after an explicit sign-in. */
-(() => {
-  const TIMEOUT = 30 * 60 * 1000;
-  let idleTimer = null;
-  let authenticated = false;
-  let signingOutForIdle = false;
-
-  function clearIdleTimer() {
-    if (idleTimer !== null) {
-      clearTimeout(idleTimer);
-      idleTimer = null;
-    }
-  }
-
-  function resetIdleTimer() {
-    if (!authenticated || signingOutForIdle) return;
-    clearIdleTimer();
-    idleTimer = setTimeout(async () => {
-      if (!authenticated || signingOutForIdle) return;
-      signingOutForIdle = true;
-      authenticated = false;
-      clearIdleTimer();
-      toast('You have been logged out due to 30 minutes of inactivity.', 'error', 5000);
+  /* 30-minute idle timeout survives refresh and uses the last real user activity. */
+(()=>{
+  const TIMEOUT=30*60*1000, KEY='hhg_bi_last_activity_v1';
+  let idleTimer=null, userId=null, signingOutForIdle=false;
+  const storageKey=()=>KEY+':'+userId;
+  function clearIdleTimer(){if(idleTimer!==null){clearTimeout(idleTimer);idleTimer=null;}}
+  async function enforceIdle(){
+    if(!userId||signingOutForIdle)return;
+    const last=Number(localStorage.getItem(storageKey())||0);
+    const elapsed=last?Date.now()-last:0;
+    if(last&&elapsed>=TIMEOUT){
+      signingOutForIdle=true;clearIdleTimer();
+      toast('You have been logged out due to 30 minutes of inactivity.','error',5000);
       await sb.auth.signOut();
-      signingOutForIdle = false;
-    }, TIMEOUT);
+      localStorage.removeItem(storageKey());
+      signingOutForIdle=false;return;
+    }
+    clearIdleTimer();
+    idleTimer=setTimeout(enforceIdle,Math.max(1000,TIMEOUT-Math.max(0,elapsed)));
   }
-
-  ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart', 'click'].forEach(event => {
-    document.addEventListener(event, () => {
-      if (authenticated) resetIdleTimer();
-    }, { passive: true });
-  });
-
-  sb.auth.onAuthStateChange((event, session) => {
-    // Do not treat INITIAL_SESSION as a login: it may be a restored browser session.
-    if (event === 'SIGNED_IN' && session?.user) {
-      authenticated = true;
-      signingOutForIdle = false;
-      // start() reveals #app; start the inactivity clock after it has rendered.
-      setTimeout(resetIdleTimer, 0);
-    } else if (event === 'SIGNED_OUT' || !session) {
-      authenticated = false;
-      signingOutForIdle = false;
-      clearIdleTimer();
+  function markActivity(){
+    if(!userId||signingOutForIdle||document.hidden)return;
+    localStorage.setItem(storageKey(),String(Date.now()));
+    clearIdleTimer();idleTimer=setTimeout(enforceIdle,TIMEOUT);
+  }
+  ['mousemove','mousedown','keydown','scroll','touchstart','click'].forEach(event=>
+    document.addEventListener(event,markActivity,{passive:true})
+  );
+  sb.auth.onAuthStateChange((event,session)=>{
+    if((event==='INITIAL_SESSION'||event==='SIGNED_IN')&&session?.user){
+      userId=session.user.id;signingOutForIdle=false;
+      const last=Number(localStorage.getItem(storageKey())||0);
+      if(!last)localStorage.setItem(storageKey(),String(Date.now()));
+      setTimeout(enforceIdle,0);
+    }else if(event==='SIGNED_OUT'||!session){
+      clearIdleTimer();if(userId)localStorage.removeItem(storageKey());
+      userId=null;signingOutForIdle=false;
     }
   });
 })();
+
+/* Theme controller — preference persists locally; schedule uses the device's local time. */
+(()=>{
+ const KEY='hhg_bi_theme_v1';
+ const defaults={mode:'system',darkFrom:'18:00',lightFrom:'07:00'};
+ let pref={...defaults};
+ try{pref={...defaults,...JSON.parse(localStorage.getItem(KEY)||'{}')}}catch{}
+ const $id=id=>document.getElementById(id);
+ const mins=t=>{const [h,m]=String(t||'').split(':').map(Number);return (h||0)*60+(m||0)};
+ function resolved(){
+  if(pref.mode==='dark')return'dark';
+  if(pref.mode==='light')return'light';
+  if(pref.mode==='scheduled'){
+   const now=new Date(),n=now.getHours()*60+now.getMinutes(),d=mins(pref.darkFrom),l=mins(pref.lightFrom);
+   const dark=d>l?(n>=d||n<l):(n>=d&&n<l);
+   return dark?'dark':'light';
+  }
+  return window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
+ }
+ function apply(){document.documentElement.dataset.theme=resolved();document.documentElement.dataset.themeMode=pref.mode}
+ function save(){localStorage.setItem(KEY,JSON.stringify(pref));apply();render()}
+ function render(){
+  const panel=$id('hhgThemePanel');if(!panel)return;
+  panel.innerHTML='<h3>Appearance</h3><label for="hhgThemeMode">Theme</label><select id="hhgThemeMode"><option value="system">System default</option><option value="light">Light</option><option value="dark">Dark</option><option value="scheduled">Schedule by time</option></select><div id="hhgThemeTimes" '+(pref.mode==='scheduled'?'':'hidden')+'><div class="hhg-time-row"><div><label for="hhgDarkFrom">Dark starts</label><input id="hhgDarkFrom" type="time" value="'+pref.darkFrom+'"></div><div><label for="hhgLightFrom">Light starts</label><input id="hhgLightFrom" type="time" value="'+pref.lightFrom+'"></div></div><p class="hhg-theme-note">Uses your device’s local time. Dark mode runs from the dark start time until the light start time.</p></div>';
+  $id('hhgThemeMode').value=pref.mode;
+  $id('hhgThemeMode').onchange=e=>{pref.mode=e.target.value;save()};
+  if($id('hhgDarkFrom'))$id('hhgDarkFrom').onchange=e=>{pref.darkFrom=e.target.value;save()};
+  if($id('hhgLightFrom'))$id('hhgLightFrom').onchange=e=>{pref.lightFrom=e.target.value;save()};
+ }
+ function mount(){
+  if($id('hhgThemeButton'))return;
+  const b=document.createElement('button');b.id='hhgThemeButton';b.type='button';b.textContent='◐ Appearance';b.setAttribute('aria-expanded','false');
+  const p=document.createElement('section');p.id='hhgThemePanel';p.hidden=true;p.setAttribute('aria-label','Theme settings');
+  b.onclick=()=>{p.hidden=!p.hidden;b.setAttribute('aria-expanded',String(!p.hidden));render()};
+  document.body.append(b,p);render();
+  document.addEventListener('click',e=>{if(!p.contains(e.target)&&e.target!==b){p.hidden=true;b.setAttribute('aria-expanded','false')}});
+ }
+ apply();
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true});else mount();
+ if(window.matchMedia){const mq=window.matchMedia('(prefers-color-scheme: dark)');mq.addEventListener?.('change',()=>{if(pref.mode==='system')apply()})}
+ // Re-evaluate scheduled mode at minute boundaries without relying on server timezone.
+ setInterval(()=>{if(pref.mode==='scheduled')apply()},30000);
+})();
+
 </script>
 </body>
 </html>
