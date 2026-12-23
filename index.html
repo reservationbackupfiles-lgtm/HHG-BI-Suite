@@ -1460,7 +1460,7 @@ async function load(){
 
 const refreshBtn = document.getElementById('refreshData');
 
-let liveRefreshBusy=false, lastCalendarDate=today(), lastSuccessfulRefresh=null;
+let liveRefreshBusy=false, cloudbedsStagingImportActive=false, lastCalendarDate=today(), lastSuccessfulRefresh=null;
 function updateFreshness(){
   const el=$('#dataFreshness'); if(!el)return;
   el.textContent=lastSuccessfulRefresh
@@ -1468,7 +1468,7 @@ function updateFreshness(){
     : 'Data refresh: waiting for first load';
 }
 async function refreshLiveData({quiet=true,forceRender=true}={}){
-  if(liveRefreshBusy||!S.user||document.hidden)return;
+  if(cloudbedsStagingImportActive||liveRefreshBusy||!S.user||document.hidden)return;
   liveRefreshBusy=true;
   const button=$('#refreshData');
   if(button&&!quiet){button.disabled=true;button.textContent='Refreshing…';}
@@ -1492,7 +1492,7 @@ async function refreshLiveData({quiet=true,forceRender=true}={}){
 if(refreshBtn)refreshBtn.addEventListener('click',()=>refreshLiveData({quiet:false}));
 /* Poll Supabase while the app is open. The date rollover resets month-relative views. */
 setInterval(()=>{
-  if(!S.user||document.hidden)return;
+  if(cloudbedsStagingImportActive||!S.user||document.hidden)return;
   const now=today();
   if(now!==lastCalendarDate){
     lastCalendarDate=now;
@@ -1516,7 +1516,7 @@ setInterval(()=>{
   refreshLiveData({quiet:true,forceRender:true});
 },300000);
 document.addEventListener('visibilitychange',()=>{
-  if(!document.hidden&&S.user)refreshLiveData({quiet:true,forceRender:true});
+  if(!cloudbedsStagingImportActive&&!document.hidden&&S.user)refreshLiveData({quiet:true,forceRender:true});
 });
 
   
@@ -2089,6 +2089,7 @@ function api(){
   $('#cbImportStaging').onclick=async()=>{
     const button=$('#cbImportStaging'),propertyId=selectedId();
     button.disabled=true;button.textContent='Importing…';
+    cloudbedsStagingImportActive=true;
     let page=1,total=null,records=0,batches=0;
     output.textContent='Starting reservation import into isolated staging. Production reporting tables will not be changed.';
     try{
@@ -2104,10 +2105,11 @@ function api(){
       output.textContent+='\n\nStaging import finished. Fetched: '+records+'; Cloudbeds reported total: '+(total??'unknown')+'. Production reporting tables were not changed.';
       toast('Cloudbeds staging import completed. Validate before production use.');
     }catch(err){output.textContent+='\n\nImport stopped: '+(err?.message||String(err))+'\nFetched this run: '+records+'\nProduction reporting tables were not changed.';toast('Staging import stopped. See details.','error',7000);}
-    finally{button.disabled=false;button.textContent='Initial import · Staging only';}
+    finally{cloudbedsStagingImportActive=false;button.disabled=false;button.textContent='Initial import · Staging only';}
   };
   $('#cbImportAllStaging').onclick=async()=>{
     const button=$('#cbImportAllStaging');button.disabled=true;button.textContent='Importing all…';
+    cloudbedsStagingImportActive=true;
     let grandTotal=0,propertyResults=[];
     output.textContent='Loading verified property mappings. Import will write only to isolated staging; production reporting tables remain unchanged.';
     try{
@@ -2134,7 +2136,7 @@ function api(){
     }catch(err){
       output.textContent+='\n\nImport stopped: '+(err?.message||String(err))+'\nRecords staged before stop: '+grandTotal+'\nAlready staged batches remain safely in staging and can be resumed; production reporting tables were not changed.';
       toast('All-property staging import stopped. See details.','error',7000);
-    }finally{button.disabled=false;button.textContent='Initial import all properties · Staging only';}
+    }finally{cloudbedsStagingImportActive=false;button.disabled=false;button.textContent='Initial import all properties · Staging only';}
   };
   $('#cbPreviewProperty').onclick=async()=>{
     const button=$('#cbPreviewProperty');button.disabled=true;button.textContent='Previewing…';
