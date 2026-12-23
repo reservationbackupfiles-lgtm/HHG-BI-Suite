@@ -2032,6 +2032,7 @@ function api(){
         <button class="btn" id="cbTestProperty" type="button">Test selected property</button>
         <button class="btn" id="cbPreviewProperty" type="button">Preview reservations · Read-only</button>
         <button class="btn" id="cbImportStaging" type="button">Initial import · Staging only</button>
+        <button class="btn" id="cbImportAllStaging" type="button">Initial import all properties · Staging only</button>
         <button class="btn" id="cbPreviewAll" type="button">Preview all verified properties</button>
       </div>
       <p id="cbBackendResult" class="note" role="status" aria-live="polite">Not tested in this session.</p>
@@ -2104,6 +2105,36 @@ function api(){
       toast('Cloudbeds staging import completed. Validate before production use.');
     }catch(err){output.textContent+='\n\nImport stopped: '+(err?.message||String(err))+'\nFetched this run: '+records+'\nProduction reporting tables were not changed.';toast('Staging import stopped. See details.','error',7000);}
     finally{button.disabled=false;button.textContent='Initial import · Staging only';}
+  };
+  $('#cbImportAllStaging').onclick=async()=>{
+    const button=$('#cbImportAllStaging');button.disabled=true;button.textContent='Importing all…';
+    let grandTotal=0,propertyResults=[];
+    output.textContent='Loading verified property mappings. Import will write only to isolated staging; production reporting tables remain unchanged.';
+    try{
+      const status=await cloudbedsAdminRequest({action:'status'});
+      const verified=(status.mappings||[]).filter(m=>m.mapping_status==='verified');
+      if(!verified.length)throw Error('No verified property mappings are available.');
+      for(let i=0;i<verified.length;i++){
+        const m=verified[i],prop=(S.props||[]).find(p=>String(p.id)===String(m.hhg_property_id));
+        const propertyName=prop?.name||('HHG property '+m.hhg_property_id);
+        let page=1,total=null,records=0,batches=0,done=false;
+        output.textContent='Staging import '+(i+1)+' of '+verified.length+'\nProperty: '+propertyName+'\nStarting page 1…\nProduction tables unchanged.';
+        while(!done&&batches<100){
+          const r=await cloudbedsAdminRequest({action:'sync_reservations_batch',hhg_property_id:Number(m.hhg_property_id),credential_mode:cloudbedsMode,start_page:page,max_pages:5});
+          if(!r?.ok)throw Error(propertyName+': '+(r?.error||'Staging import failed.')+(r?.details?' — '+r.details:''));
+          records+=Number(r.rows_fetched||0);batches++;page=Number(r.next_page||page+Number(r.pages_fetched||0));total=r.total_records_reported??total;done=!!r.done;
+          output.textContent='Staging import all properties\nProperty '+(i+1)+' of '+verified.length+': '+propertyName+'\nPages processed: '+(page-1)+'\nRecords staged: '+records+'\nCloudbeds reported total: '+(total??'not supplied')+'\nBatch calls: '+batches+'\nDestination: '+r.destination+'\nProduction reporting tables unchanged.';
+          if(!r.pages_fetched&&!done)throw Error(propertyName+': no page progress returned; stopped to prevent an infinite loop.');
+        }
+        if(!done)throw Error(propertyName+': safety limit reached after '+batches+' batches. Resume this property using the single-property staging button.');
+        grandTotal+=records;propertyResults.push({property:propertyName,records,total});
+      }
+      output.textContent='ALL-PROPERTY STAGING IMPORT FINISHED\n'+propertyResults.map(r=>r.property+': '+r.records+' staged / Cloudbeds total '+(r.total??'n/a')).join('\n')+'\n\nTotal staged this run: '+grandTotal+'\nAll records were written to cloudbeds_reservation_staging only. Production reporting tables were not changed.';
+      toast('All-property staging import completed. Validate before production use.');
+    }catch(err){
+      output.textContent+='\n\nImport stopped: '+(err?.message||String(err))+'\nRecords staged before stop: '+grandTotal+'\nAlready staged batches remain safely in staging and can be resumed; production reporting tables were not changed.';
+      toast('All-property staging import stopped. See details.','error',7000);
+    }finally{button.disabled=false;button.textContent='Initial import all properties · Staging only';}
   };
   $('#cbPreviewProperty').onclick=async()=>{
     const button=$('#cbPreviewProperty');button.disabled=true;button.textContent='Previewing…';
