@@ -24,7 +24,12 @@ function namesMatch(hhgName: string, cloudbedsName: string) {
   const a = normalizeName(hhgName);
   const b = normalizeName(cloudbedsName);
   if (!a || !b) return false;
-  return a === b || (Math.min(a.length, b.length) >= 8 && (a.includes(b) || b.includes(a)));
+  // Permit a short HHG display name when it is a complete leading phrase
+  // in the longer, official Cloudbeds property name (e.g. "H Hotel"
+  // and "H Hotel El Nido - Vegan Friendly Hotel").
+  const exactLeadingName = b.startsWith(a + " ") || a.startsWith(b + " ");
+  return a === b || exactLeadingName ||
+    (Math.min(a.length, b.length) >= 8 && (a.includes(b) || b.includes(a)));
 }
 function extractHotels(payload: any): any[] {
   if (Array.isArray(payload)) return payload;
