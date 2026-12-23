@@ -1440,15 +1440,16 @@ async function load(){
       room_revenue_total: +(r.room_revenue_total ?? r.original_room_revenue_total ?? r.grand_total ?? r.original_grand_total ?? 0) || 0,
       room_nights: +(r.room_nights || 0)
     })).filter(r => r.property && r.cancellation_date);
-    // ADR History is the source for the Pace dashboard: monthly Accommodations Booked
-    // snapshots by upload date. Keep Cloudbeds Pace Report records separate.
-    S.adrPace = rawAdrHistory.map(r=>{
+    // Pace dashboard source: Cloudbeds-generated daily OTB snapshots.
+    // Do not read ADR upload history here: it contains monthly ADR imports/backfills
+    // and can produce different or inflated room-night totals for the same snapshot.
+    S.adrPace = rawPace.map(r=>{
       const stay=String(r.stay_date||''), snap=String(r.snapshot_date||'');
       const property=codeById[String(r.property_id)], year_no=+stay.slice(0,4), month_no=+stay.slice(5,7);
-      return {property,snapshot_date:snap.slice(0,10),year_no,month_no,rooms_sold:+r.rooms_sold||0,
-        room_revenue:+r.room_revenue||0,room_night_capacity:(S.pm[property]?.total_rooms||0)*dim(year_no,month_no)};
+      return {property,snapshot_date:snap.slice(0,10),year_no,month_no,rooms_sold:+r.room_nights||0,
+        room_revenue:0,room_night_capacity:(S.pm[property]?.total_rooms||0)*dim(year_no,month_no)};
     }).filter(r=>r.property&&r.snapshot_date&&r.year_no&&r.month_no);
-    // Pace Report stays available as a separate dataset for validation and reporting.
+    // Keep the Cloudbeds Pace Report rows available as the underlying validation dataset.
     S.pace = rawPace.map(r=>{
       const d=String(r.stay_date||''), snap=String(r.snapshot_date||'');
       const property=codeById[String(r.property_id)], year_no=+d.slice(0,4), month_no=+d.slice(5,7), stay_day=+d.slice(8,10);
