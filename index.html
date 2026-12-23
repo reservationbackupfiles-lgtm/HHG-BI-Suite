@@ -1404,10 +1404,11 @@ async function load(){
     const codeByName = {'H Hotel':'HHO','J Boutique Hotel':'JBH','Nacpan Beach Glamping':'HNBG','Nacpan Beach Resort':'HNBR','Nacpan Beach Villas':'HNBV','Piece Lio':'HPCL','S Resort':'HSR','Z Garden Hotel':'HZG','Villa V':'HVV'};
     // HHG room inventory confirmed by user (11 Nov 2026). This is the
     // capacity source for occupancy, pace, and room-night calculations.
-    const roomCountByCode = {HHO:41,HSR:44,HNBR:26,HNBG:18,HNBV:15,HPCL:36,HZG:28,JBH:14,HVV:39};
+    // Cloudbeds inventory sync updates properties.rooms; use the database as the single source of truth.
+    const roomCountByCode = null;
     S.props = rawProps.map(p=>{
       const code = codeByName[p.name]||String(p.id);
-      const rooms = roomCountByCode[code] ?? (+p.rooms||0);
+      const rooms = +p.rooms || 0;
       return {...p, code, rooms, total_rooms:rooms, active:true};
     }).sort((a,b)=>(a.sort||0)-(b.sort||0));
     S.pm = Object.fromEntries(S.props.map(p=>[p.code,p]));
