@@ -2251,7 +2251,7 @@ function showSystemStatus(){
 }
 function showUserManual(){
   $('#ttl').textContent='User Manual';
-  $('#view').innerHTML=`<section class="p"><h3>HHG BI Suite – User Manual</h3><p class="note">Quick guide for authorized HHG users.</p><h4>1. Dashboard</h4><p>Review the group's operating performance using the available property, year, and month filters.</p><h4>2. Compare</h4><p>Compare selected reporting periods and property performance using the available filters.</p><h4>3. Pace</h4><p>Review room nights on the books by stay date and property. Pace is based on uploaded Cloudbeds Pace snapshots.</p><h4>4. Reservations</h4><p>Review reservations by booking date and current reservation status. This is a booking-date report, not a live inventory count.</p><h4>5. Cancellations</h4><p>Review cancellation activity using the uploaded cancellation report. Cancellation-date activity is separate from booking-date activity.</p><h4>6. Reports</h4><p>Open the Reports submenu to access standard reports and the Management Report Generator. Select All Properties or one property, set the reporting dates, generate the report, then export to Word or PDF.</p><h4>7. Upload &amp; Logs <small>(Administrators)</small></h4><p>Upload Cloudbeds report files for the selected property. Check Upload Logs to confirm whether each file was saved or returned an error.</p><h4>8. Users &amp; Access <small>(Administrators)</small></h4><p>Review employee accounts, update employee names and Company IDs, and deactivate or reactivate access when authorized. Deactivation preserves the account and its records.</p><h4>9. My Profile</h4><p>Click your account name at the bottom of the sidebar, choose My Profile, and update your name or password. Your login email is managed separately.</p><h4>10. Sign out</h4><p>Use the account menu and select Sign out when finished. Always sign out on shared computers.</p><p class="note">Data quality reminder: check upload logs and source report dates before using figures for management decisions. Missing uploads can result in incomplete reports.</p></section>`;
+  $('#view').innerHTML=`<section class="p"><h3>HHG BI Suite – User Manual</h3><p class="note">Quick guide for authorized HHG users.</p><h4>1. Dashboard</h4><p>Review the group's operating performance using the available property, year, and month filters.</p><h4>2. Compare</h4><p>Compare selected reporting periods and property performance using the available filters.</p><h4>3. Pace</h4><p>Review room nights on the books by stay date and property. Pace is based on uploaded Cloudbeds daily captures.</p><h4>4. Reservations</h4><p>Review reservations by booking date and current reservation status. This is a booking-date report, not a live inventory count.</p><h4>5. Cancellations</h4><p>Review cancellation activity using the uploaded cancellation report. Cancellation-date activity is separate from booking-date activity.</p><h4>6. Reports</h4><p>Open the Reports submenu to access standard reports and the Management Report Generator. Select All Properties or one property, set the reporting dates, generate the report, then export to Word or PDF.</p><h4>7. Upload &amp; Logs <small>(Administrators)</small></h4><p>Upload Cloudbeds report files for the selected property. Check Upload Logs to confirm whether each file was saved or returned an error.</p><h4>8. Users &amp; Access <small>(Administrators)</small></h4><p>Review employee accounts, update employee names and Company IDs, and deactivate or reactivate access when authorized. Deactivation preserves the account and its records.</p><h4>9. My Profile</h4><p>Click your account name at the bottom of the sidebar, choose My Profile, and update your name or password. Your login email is managed separately.</p><h4>10. Sign out</h4><p>Use the account menu and select Sign out when finished. Always sign out on shared computers.</p><p class="note">Data quality reminder: check upload logs and source report dates before using figures for management decisions. Properties missing today's Cloudbeds capture can result in incomplete reports.</p></section>`;
 }
 function managementReport(){ ManagementReport.render({S,props:S.props}); }
 const V = {dash, compare, pace, res, cancel, recon, reports, managementReport, admin, users, api, rates:()=>RateManagement.render({sb,props:S.props,userId:S.user?.id,email:S.user?.email,readOnly:S.role!=='admin'})};
@@ -2499,23 +2499,28 @@ function pace(){
     const byDate=new Map(rows.map(r=>[r.snapshot_date,r]));
     const currentRow=rows.at(-1)||null;
     const changes=new Map();
-    rows.forEach((r,i)=>changes.set(r.snapshot_date,i===0?null:r.rooms_sold-rows[i-1].rooms_sold));
+    rows.forEach(r=>{
+      const d=new Date(r.snapshot_date+'T00:00:00Z');d.setUTCDate(d.getUTCDate()-1);
+      const prev=d.toISOString().slice(0,10),prior=byDate.get(prev);
+      changes.set(r.snapshot_date,prior?r.rooms_sold-prior.rooms_sold:null);
+    });
     const available=(+p.total_rooms||0)*days;
     byProp.set(p.code,{rows,byDate,current:currentRow,changes,available});
   });
-  const latestUpload=allSnapshotDates.at(-1)||null;
-  const missing=props.filter(p=>!byProp.get(p.code).rows.some(r=>r.snapshot_date===latestUpload)).length;
+  const latestCapture=allSnapshotDates.at(-1)||null;
+  const missing=props.filter(p=>!byProp.get(p.code).rows.some(r=>r.snapshot_date===latestCapture)).length;
   const latestTotal=props.reduce((n,p)=>n+(byProp.get(p.code).current?.rooms_sold||0),0);
   const capacity=props.reduce((n,p)=>n+byProp.get(p.code).available,0);
-  const comparable=props.filter(p=>byProp.get(p.code).current&&byProp.get(p.code).rows.length>1);
-  const added=comparable.reduce((n,p)=>{const x=byProp.get(p.code);return n+x.current.rooms_sold-x.rows.at(-2).rooms_sold;},0);
-  const prior=comparable.reduce((n,p)=>n+byProp.get(p.code).rows.at(-2).rooms_sold,0);
+  const previousCaptureDate=latestCapture?(()=>{const d=new Date(latestCapture+'T00:00:00Z');d.setUTCDate(d.getUTCDate()-1);return d.toISOString().slice(0,10)})():null;
+  const comparable=props.filter(p=>byProp.get(p.code).byDate.has(latestCapture)&&byProp.get(p.code).byDate.has(previousCaptureDate));
+  const added=comparable.reduce((n,p)=>{const x=byProp.get(p.code);return n+x.byDate.get(latestCapture).rooms_sold-x.byDate.get(previousCaptureDate).rooms_sold;},0);
+  const prior=comparable.reduce((n,p)=>n+byProp.get(p.code).byDate.get(previousCaptureDate).rooms_sold,0);
   const head='<thead><tr><th class="f">Hotel</th>'+snapshots.map(d=>'<th>'+dateLabel(d)+'<br>'+new Date(d+'T00:00:00').toLocaleDateString('en-PH',{weekday:'short'}).toUpperCase()+'</th>').join('')+'</tr></thead>';
   let body=props.map(p=>{
     const x=byProp.get(p.code);
     const cells=snapshots.map(d=>{
       const r=x.byDate.get(d);
-      if(!r)return d>todayDate?'<td class="future"></td>':'<td class="no"><small class="mu">no upload</small></td>';
+      if(!r)return d>todayDate?'<td class="future"></td>':'<td class="no"><small class="mu">no Cloudbeds data</small></td>';
       return '<td><b>'+fmt(r.rooms_sold)+'</b><small>'+pct(x.available?r.rooms_sold/x.available:NaN)+'</small></td>';
     }).join('');
     return '<tr><td class="f"><b>'+p.name+'</b><small>'+fmt(p.total_rooms)+' rooms · '+fmt(x.available)+' room nights</small></td>'+cells+'</tr>';
@@ -2548,17 +2553,17 @@ function pace(){
   }).join('');
   body+='<tr class="pickup-row"><td class="f"><button type="button" class="pickup-expand" aria-expanded="false" id="pacePickupToggle"><span class="pickup-chevron">▸</span><span><b>Added since last upload</b><small>Click here to expand by property</small></span></button></td>'+pickupCells+'</tr>';
   body+='<tr class="pickup-detail-row" id="pacePickupDetails" hidden><td colspan="'+(snapshots.length+1)+'"><table class="dm pickup-detail-table"><tbody>'+propertyPickupRows+'</tbody></table></td></tr>';
-  const latestText=latestUpload||'No ADR snapshot';
+  const latestText=latestCapture||'No Cloudbeds capture';
   $('#view').innerHTML=controls+
     '<div class="cards">'+
-    kpiHelp('Room nights on the books',monthRows.length?fmt(latestTotal):'–','Latest ADR upload: '+latestText+'<br><strong>Reads:</strong> Sum of Accommodations Booked (room nights) in the latest uploaded ADR snapshot for the selected stay month and properties.')+
+    kpiHelp('Room nights on the books',monthRows.length?fmt(latestTotal):'–','Latest Cloudbeds capture: '+latestText+'<br><strong>Reads:</strong> Sum of Accommodations Booked (room nights) in the latest Cloudbeds Accommodation Booked capture for the selected stay month and properties.')+
     kpiHelp('Occupancy for the month',monthRows.length?pct(capacity?latestTotal/capacity:NaN):'–','<strong>Formula:</strong> Latest booked room nights ÷ total room-night capacity × 100.<br><strong>Reads:</strong> Room nights on the books and property inventory × days in the selected stay month.')+
-    kpiHelp('Added since the previous upload',comparable.length?sign(added)+fmt(Math.abs(added)):'–',(comparable.length?fmt(prior)+' before (comparable properties)':'Need at least two snapshots')+'<br><strong>Reads:</strong> Difference between the latest and previous available ADR snapshots, comparing properties with both uploads.')+
+    kpiHelp('Daily net pickup vs previous day',comparable.length?sign(added)+fmt(Math.abs(added)):'–',(comparable.length?fmt(prior)+' before (comparable properties)':'Need at least two snapshots')+'<br><strong>Reads:</strong> Difference between the latest and previous available ADR snapshots, comparing properties with both uploads.')+
     (S.role==='admin'?kpiHelp('Missing uploads',String(missing),(missing?'Properties without the latest snapshot: '+props.filter(p=>!byProp.get(p.code).rows.some(r=>r.snapshot_date===latestUpload)).map(p=>p.code).join(', '):'All selected properties have a snapshot')+'<br><strong>Reads:</strong> ADR snapshot availability for each selected property.'):'')+'</div>'+
-    '<div class="p"><h3>Room nights on the books for '+reportMonthLabel(stay)+', by upload day</h3>'+
+    '<div class="p"><h3>Room nights on the books for '+reportMonthLabel(stay)+', by Cloudbeds capture date</h3>'+
     (monthRows.length?'<div class="daygrid-scroll"><table class="dm">'+head+'<tbody>'+body+'</tbody></table></div>'+
     '<p class="note">Pace is based on the complete Cloudbeds room-night position captured in each daily snapshot. Columns show each snapshot date in the current calendar month. The selected stay month controls the Accommodations Booked figures shown in those columns (including 2027 stay months). Past dates without a report are marked no upload; future upload dates remain blank. Each column is a snapshot date; values show the sum of all booked room nights across every stay date in the selected month and the percentage of monthly room-night capacity. The bottom row shows the net increase or decrease since the previous available upload. Green = increase; red = decrease. A blank/no upload means no Cloudbeds Pace snapshot was recorded for that property and date.</p>':
-    '<p class="note">No Cloudbeds Pace snapshots are available for '+reportMonthLabel(stay)+'. The Cloudbeds sync will populate the daily Pace history automatically.</p>')+'</div>';
+    '<p class="note">No Cloudbeds Pace snapshots are available for '+reportMonthLabel(stay)+'. The scheduled Cloudbeds sync captures the latest Accommodation Booked position automatically.</p>')+'</div>';
   const pickupToggle=$('#pacePickupToggle'),pickupDetails=$('#pacePickupDetails');
   if(pickupToggle&&pickupDetails)pickupToggle.onclick=()=>{
     const open=pickupDetails.hidden;
