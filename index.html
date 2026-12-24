@@ -1147,8 +1147,13 @@ $('#go').onclick = async () => {
   const email=$('#em').value.trim().toLowerCase(), password=$('#pw').value;
   if(!email||!password){$('#lerr').textContent='Enter your registered email address and password.';return;}
   const btn=$('#go');btn.disabled=true;btn.textContent='Signing in…';
+  let signInTimer;
   try{
-    const {data,error}=await sb.auth.signInWithPassword({email,password});
+    const signInPromise=sb.auth.signInWithPassword({email,password});
+    const timeoutPromise=new Promise((_,reject)=>{
+      signInTimer=window.setTimeout(()=>reject(new Error('Authentication request timed out. Please check your connection and try again.')),20000);
+    });
+    const {data,error}=await Promise.race([signInPromise,timeoutPromise]);
     if(error)throw error;
     const meta=data?.user?.user_metadata||{};
     const expiresAt=meta.temporary_password_expires_at ? Date.parse(meta.temporary_password_expires_at) : 0;
@@ -1158,10 +1163,16 @@ $('#go').onclick = async () => {
       toast('Temporary password expired. Contact the administrator.','error',5000);
     }
   }catch(error){
-    $('#lerr').textContent='Unable to sign in. Check your email address and password, or contact the administrator.';
-    toast('Sign-in failed. Check your email address and password.','error');
+    const timedOut=/timed out/i.test(error?.message||'');
+    $('#lerr').textContent=timedOut
+      ? 'The sign-in request is taking too long. Check your internet connection and try again.'
+      : 'Unable to sign in. Check your email address and password, or contact the administrator.';
+    toast(timedOut?'Sign-in request timed out. Please try again.':'Sign-in failed. Check your email address and password.','error');
     console.error('[HHG BI] Email sign-in failed:',error);
-  }finally{btn.disabled=false;btn.textContent='Sign in';}
+  }finally{
+    window.clearTimeout(signInTimer);
+    btn.disabled=false;btn.textContent='Sign in';
+  }
 };
 $('#pw').onkeydown = e => { if (e.key==='Enter') $('#go').click(); };
 $('#forgotLink').onclick = async () => {
@@ -3348,43 +3359,94 @@ document.addEventListener('change', e => {
   const k=e.target.dataset.s; if (k){ S.pk[k]=+e.target.value; show(S.view); }
 });
 
-  /* 30-minute idle timeout survives refresh and uses the last real user activity. */
-(()=>{
-  const TIMEOUT=30*60*1000, KEY='hhg_bi_last_activity_v1';
-  let idleTimer=null, userId=null, signingOutForIdle=false;
-  const storageKey=()=>KEY+':'+userId;
-  function clearIdleTimer(){if(idleTimer!==null){clearTimeout(idleTimer);idleTimer=null;}}
-  async function enforceIdle(){
+  /* Enforced 30-minute inactivity timeout. Rehydrates from Supabase on every page load
+     and checks again when a suspended/background tab becomes visible. */
+(()=> {
+  const TIMEOUT=30*60*1000, KEY='hhg_bi_last_activity_v2';
+  let idleTimer=null, userId=null, signingOutForIdle=false, initialized=false;
+  const storageKey=id=>KEY+':'+id;
+  function readLast(id){
+    try{return Number(localStorage.getItem(storageKey(id))||0)||0;}
+    catch(error){console.warn('[HHG BI] Could not read idle activity timestamp:',error);return 0;}
+  }
+  function writeLast(id,value){
+    try{localStorage.setItem(storageKey(id),String(value));}
+    catch(error){console.warn('[HHG BI] Could not save idle activity timestamp:',error);}
+  }
+  function removeLast(id){
+    try{localStorage.removeItem(storageKey(id));}catch(error){}
+  }
+  function clearIdleTimer(){
+    if(idleTimer!==null){clearTimeout(idleTimer);idleTimer=null;}
+  }
+  async function expireSession(reason='inactivity'){
     if(!userId||signingOutForIdle)return;
-    const last=Number(localStorage.getItem(storageKey())||0);
-    const elapsed=last?Date.now()-last:0;
-    if(last&&elapsed>=TIMEOUT){
-      signingOutForIdle=true;clearIdleTimer();
+    signingOutForIdle=true;clearIdleTimer();
+    const expiredUserId=userId;
+    console.info('[HHG BI] Signing out expired session:',reason);
+    try{await sb.auth.signOut();}
+    catch(error){console.error('[HHG BI] Idle sign-out failed:',error);}
+    finally{
+      removeLast(expiredUserId);
+      userId=null;initialized=false;signingOutForIdle=false;
+      $('#app').hidden=true;$('#login').hidden=false;$('#passwordGate').hidden=true;
+      $('#em').value='';$('#pw').value='';
       toast('You have been logged out due to 30 minutes of inactivity.','error',5000);
-      await sb.auth.signOut();
-      localStorage.removeItem(storageKey());
-      signingOutForIdle=false;return;
     }
+  }
+  async function enforceIdle(){
+    if(!userId||signingOutForIdle||document.hidden)return;
+    const last=readLast(userId);
+    if(!last)writeLast(userId,Date.now());
+    else if(Date.now()-last>=TIMEOUT){await expireSession('30-minute inactivity limit');return;}
     clearIdleTimer();
-    idleTimer=setTimeout(enforceIdle,Math.max(1000,TIMEOUT-Math.max(0,elapsed)));
+    const currentLast=readLast(userId)||Date.now();
+    idleTimer=setTimeout(enforceIdle,Math.max(1000,TIMEOUT-(Date.now()-currentLast)));
   }
   function markActivity(){
     if(!userId||signingOutForIdle||document.hidden)return;
-    localStorage.setItem(storageKey(),String(Date.now()));
+    writeLast(userId,Date.now());
     clearIdleTimer();idleTimer=setTimeout(enforceIdle,TIMEOUT);
   }
-  ['mousemove','mousedown','keydown','scroll','touchstart','click'].forEach(event=>
+  function attachSession(session,event){
+    const nextUserId=session?.user?.id;
+    if(!nextUserId)return;
+    const isNewSignIn=event==='SIGNED_IN';
+    userId=nextUserId;initialized=true;signingOutForIdle=false;
+    if(isNewSignIn||!readLast(userId))writeLast(userId,Date.now());
+    enforceIdle();
+  }
+  function detachSession(){
+    clearIdleTimer();
+    if(userId)removeLast(userId);
+    userId=null;initialized=false;signingOutForIdle=false;
+  }
+  ['pointerdown','keydown','scroll','touchstart','click'].forEach(event=>
     document.addEventListener(event,markActivity,{passive:true})
   );
   sb.auth.onAuthStateChange((event,session)=>{
-    if((event==='INITIAL_SESSION'||event==='SIGNED_IN')&&session?.user){
-      userId=session.user.id;signingOutForIdle=false;
-      const last=Number(localStorage.getItem(storageKey())||0);
-      if(!last)localStorage.setItem(storageKey(),String(Date.now()));
-      setTimeout(enforceIdle,0);
+    if((event==='INITIAL_SESSION'||event==='SIGNED_IN'||event==='TOKEN_REFRESHED')&&session?.user){
+      attachSession(session,event);
     }else if(event==='SIGNED_OUT'||!session){
-      clearIdleTimer();if(userId)localStorage.removeItem(storageKey());
-      userId=null;signingOutForIdle=false;
+      detachSession();
+    }
+  });
+  // Explicitly hydrate the current session; do not rely only on INITIAL_SESSION timing.
+  sb.auth.getSession().then(({data,error})=>{
+    if(error){console.error('[HHG BI] Could not initialize idle timeout session:',error);return;}
+    if(data?.session?.user&&!initialized)attachSession(data.session,'INITIAL_SESSION');
+  }).catch(error=>console.error('[HHG BI] Idle timeout initialization failed:',error));
+  document.addEventListener('visibilitychange',()=>{
+    if(!document.hidden&&userId)enforceIdle();
+  });
+  window.addEventListener('pageshow',()=>{if(userId)enforceIdle();});
+  window.addEventListener('focus',()=>{if(userId)enforceIdle();});
+  window.addEventListener('storage',event=>{
+    if(!userId||event.key!==storageKey(userId))return;
+    if(event.newValue){
+      clearIdleTimer();enforceIdle();
+    }else if(event.newValue===null){
+      expireSession('session ended in another tab');
     }
   });
 })();
