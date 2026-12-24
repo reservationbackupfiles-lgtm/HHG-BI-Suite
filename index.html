@@ -1451,17 +1451,29 @@ async function load(){
       room_revenue_total: +(r.room_revenue_total ?? r.original_room_revenue_total ?? r.grand_total ?? r.original_grand_total ?? 0) || 0,
       room_nights: +(r.room_nights || 0)
     })).filter(r => r.property && r.cancellation_date);
-    // Pace dashboard source: Cloudbeds-generated daily OTB snapshots.
-    // Do not read ADR upload history here: it contains monthly ADR imports/backfills
-    // and can produce different or inflated room-night totals for the same snapshot.
+    // Pace history: use the dated ADR "Accommodations Booked" snapshots first.
+    // These preserve the historical upload dates that are absent from pace_snapshots.
+    // For dates/months not represented in ADR history, fall back to Cloudbeds Pace rows.
+    // Never rebuild an old snapshot from today's reservations/staging data.
     const paceMonthly = new Map();
-    rawPace.forEach(r=>{
+    rawAdrHistory.filter(r=>r.ingestion_source==null || r.ingestion_source==='cloudbeds_pace_backfill').forEach(r=>{
       const stay=String(r.stay_date||''), snap=String(r.snapshot_date||'').slice(0,10);
       const property=codeById[String(r.property_id)], year_no=+stay.slice(0,4), month_no=+stay.slice(5,7);
       if(!property||!snap||!year_no||!month_no)return;
       const key=[property,snap,year_no,month_no].join('|');
       const item=paceMonthly.get(key)||{property,snapshot_date:snap,year_no,month_no,rooms_sold:0,room_revenue:0};
-      item.rooms_sold+=Number(r.room_nights)||0;
+      item.rooms_sold+=Number(r.rooms_sold)||0;
+      item.room_revenue+=Number(r.room_revenue)||0;
+      paceMonthly.set(key,item);
+    });
+    rawPace.forEach(r=>{
+      const stay=String(r.stay_date||''), snap=String(r.snapshot_date||'').slice(0,10);
+      const property=codeById[String(r.property_id)], year_no=+stay.slice(0,4), month_no=+stay.slice(5,7);
+      if(!property||!snap||!year_no||!month_no)return;
+      const key=[property,snap,year_no,month_no].join('|');
+      if(paceMonthly.has(key))return;
+      const item={property,snapshot_date:snap,year_no,month_no,rooms_sold:0,room_revenue:0};
+      item.rooms_sold=Number(r.room_nights)||0;
       paceMonthly.set(key,item);
     });
     S.adrPace = [...paceMonthly.values()].map(r=>({...r,
@@ -2499,7 +2511,9 @@ function pace(){
   const twoWeeksAgo=new Date(Date.UTC(todayParts[0],todayParts[1]-1,todayParts[2]-13)).toISOString().slice(0,10);
   const uploadMonthParts=todayDate.split('-').map(Number);
   const uploadMonthDays=dim(uploadMonthParts[0],uploadMonthParts[1]);
-  const snapshots=Array.from({length:uploadMonthDays},(_,i)=>new Date(Date.UTC(uploadMonthParts[0],uploadMonthParts[1]-1,i+1)).toISOString().slice(0,10));
+  // Show every actual historical capture date available for the selected stay month.
+  // Do not limit columns to the current calendar month; that hid past uploads.
+  const snapshots=allSnapshotDates;
   const fmt=n=>Math.round(Number(n||0)).toLocaleString('en-PH');
   const pct=n=>Number.isFinite(n)?Math.round(n*100)+'%':'–';
   const sign=n=>n>0?'+':n<0?'−':'';
