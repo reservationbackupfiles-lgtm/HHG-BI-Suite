@@ -1466,15 +1466,18 @@ async function load(){
       item.room_revenue+=Number(r.room_revenue)||0;
       paceMonthly.set(key,item);
     });
+    const paceFallback = new Map();
     rawPace.forEach(r=>{
       const stay=String(r.stay_date||''), snap=String(r.snapshot_date||'').slice(0,10);
       const property=codeById[String(r.property_id)], year_no=+stay.slice(0,4), month_no=+stay.slice(5,7);
       if(!property||!snap||!year_no||!month_no)return;
       const key=[property,snap,year_no,month_no].join('|');
-      if(paceMonthly.has(key))return;
-      const item={property,snapshot_date:snap,year_no,month_no,rooms_sold:0,room_revenue:0};
-      item.rooms_sold=Number(r.room_nights)||0;
-      paceMonthly.set(key,item);
+      const item=paceFallback.get(key)||{property,snapshot_date:snap,year_no,month_no,rooms_sold:0,room_revenue:0};
+      item.rooms_sold+=Number(r.room_nights)||0;
+      paceFallback.set(key,item);
+    });
+    paceFallback.forEach((item,key)=>{
+      if(!paceMonthly.has(key))paceMonthly.set(key,item);
     });
     S.adrPace = [...paceMonthly.values()].map(r=>({...r,
       room_night_capacity:(S.pm[r.property]?.total_rooms||0)*dim(r.year_no,r.month_no)
