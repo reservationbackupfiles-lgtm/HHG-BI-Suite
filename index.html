@@ -1456,7 +1456,7 @@ async function load(){
     // For dates/months not represented in ADR history, fall back to Cloudbeds Pace rows.
     // Never rebuild an old snapshot from today's reservations/staging data.
     const paceMonthly = new Map();
-    rawAdrHistory.filter(r=>r.ingestion_source==null || r.ingestion_source==='cloudbeds_pace_backfill').forEach(r=>{
+    rawAdrHistory.filter(r=>r.ingestion_source==null).forEach(r=>{
       const stay=String(r.stay_date||''), snap=String(r.snapshot_date||'').slice(0,10);
       const property=codeById[String(r.property_id)], year_no=+stay.slice(0,4), month_no=+stay.slice(5,7);
       if(!property||!snap||!year_no||!month_no)return;
