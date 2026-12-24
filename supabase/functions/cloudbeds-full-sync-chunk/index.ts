@@ -17,7 +17,7 @@ Deno.serve(async(req)=>{
  if(!p||!m||m.mapping_status!=="verified")return out({error:"Verified property mapping missing",property_id:id},404);
  const stamp=new Date().toISOString();
  if(body?.reset===true){
-   const {error}=await db.from("cloudbeds_full_sync_state").upsert({property_id:id,cloudbeds_property_id:String(m.cloudbeds_property_id),reservation_page:1,rate_page:1,reservation_done:false,rate_done:false,status:"running",reservations_fetched:0,rate_rows_fetched:0,last_run_at:stamp,completed_at:null,last_message:"Full Cloudbeds reconciliation reset.",updated_at:stamp},{onConflict:"property_id"});
+   const {error}=await db.from("cloudbeds_full_sync_state").upsert({property_id:id,cloudbeds_property_id:String(m.cloudbeds_property_id),reservation_page:1,rate_page:1,reservation_done:false,rate_done:false,processing_after_id:null,processing_done:false,processing_rows:0,status:"running",reservations_fetched:0,rate_rows_fetched:0,last_run_at:stamp,completed_at:null,last_message:"Full Cloudbeds reconciliation reset.",updated_at:stamp},{onConflict:"property_id"});
    if(error)return out({error:error.message},500);
  }
  const {data:state,error:stateErr}=await db.from("cloudbeds_full_sync_state").select("*").eq("property_id",id).maybeSingle();
@@ -28,7 +28,7 @@ Deno.serve(async(req)=>{
  // production-promotion RPC for the same property.
  const lastRunMs=Date.parse(String(state.last_run_at||state.updated_at||""))||0;
  const ageMs=lastRunMs?Date.now()-lastRunMs:Number.POSITIVE_INFINITY;
- if(state.status==="processing"&&ageMs<10*60*1000){
+ if(state.status==="processing"&&!(state.reservation_done&&state.rate_done)&&ageMs<10*60*1000){
    return out({ok:true,property_id:id,status:"already_processing",retry_after_seconds:Math.ceil((10*60*1000-ageMs)/1000)});
  }
  // A failed promotion must not be retried by every minute-level cron tick.
@@ -104,18 +104,30 @@ Deno.serve(async(req)=>{
    if(updateErr)throw new Error("Progress update failed: "+updateErr.message);
    let processing:any=null;
    if(reservationDone&&rateDone){
-     const {data:processed,error:processErr}=await db.rpc("process_cloudbeds_reservation_staging",{p_property_id:id});
-     if(processErr)throw new Error("Production processing failed: "+processErr.message);
-     const {data:adrProcessed,error:adrErr}=await db.rpc("sync_cloudbeds_adr_daily",{p_property_id:id});
-     if(adrErr)throw new Error("ADR processing failed: "+adrErr.message);
-     const {data:paceSnapshot,error:paceErr}=await db.rpc("snapshot_cloudbeds_pace",{p_snapshot_date:new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Manila"}),p_property_id:id});
-     if(paceErr)throw new Error("Pace snapshot failed: "+paceErr.message);
-     processing={processed,adrProcessed,paceSnapshot};
-     await db.from("cloudbeds_full_sync_state").update({status:"complete",completed_at:new Date().toISOString(),last_message:"Full reservation and rate-details reconciliation completed.",updated_at:new Date().toISOString()}).eq("property_id",id);
-     await db.from("cloudbeds_sync_state").upsert({hhg_property_id:id,report_type:"reservations",credential_mode:"group",last_success_at:new Date().toISOString(),last_status:"success",last_message:"Full chunked Cloudbeds reconciliation completed.",updated_at:new Date().toISOString()},{onConflict:"hhg_property_id,report_type"});
+     const {data:batchResult,error:batchErr}=await db.rpc("process_cloudbeds_reservation_staging_batch",{p_property_id:id,p_after_id:state.processing_after_id||null,p_batch_size:50});
+     if(batchErr)throw new Error("Batched reservation promotion failed: "+batchErr.message);
+     if(!batchResult?.ok)throw new Error("Batched promotion returned invalid result");
+     const nextCursor=batchResult.last_id??state.processing_after_id??null;
+     const totalProcessed=Number(state.processing_rows||0)+Number(batchResult.processed_rows||0);
+     const processingDone=!Boolean(batchResult.has_more);
+     const batchStamp=new Date().toISOString();
+     const {error:checkpointErr}=await db.from("cloudbeds_full_sync_state").update({processing_after_id:nextCursor,processing_rows:totalProcessed,processing_done:processingDone,status:processingDone?"processing":"running",last_run_at:batchStamp,last_message:processingDone?"Reservation batches promoted; finalizing ADR and Pace.":"Reservation batch committed; more staged rows remain.",updated_at:batchStamp}).eq("property_id",id);
+     if(checkpointErr)throw new Error("Batch checkpoint update failed: "+checkpointErr.message);
+     processing={batch:batchResult,total_rows_promoted:totalProcessed,processing_done:processingDone};
+     if(processingDone){
+       const {data:adrProcessed,error:adrErr}=await db.rpc("sync_cloudbeds_adr_daily",{p_property_id:id});
+       if(adrErr)throw new Error("ADR processing failed: "+adrErr.message);
+       const {data:paceSnapshot,error:paceErr}=await db.rpc("snapshot_cloudbeds_pace",{p_snapshot_date:new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Manila"}),p_property_id:id});
+       if(paceErr)throw new Error("Pace snapshot failed: "+paceErr.message);
+       processing={...processing,adrProcessed,paceSnapshot};
+       const {error:completeErr}=await db.from("cloudbeds_full_sync_state").update({status:"complete",completed_at:new Date().toISOString(),last_message:"Full reservation and rate-details reconciliation completed using resumable batches.",updated_at:new Date().toISOString()}).eq("property_id",id);
+       if(completeErr)throw new Error("Completion state update failed: "+completeErr.message);
+       const {error:syncErr}=await db.from("cloudbeds_sync_state").upsert({hhg_property_id:id,report_type:"reservations",credential_mode:"group",last_success_at:new Date().toISOString(),last_status:"success",last_message:"Full chunked Cloudbeds reconciliation completed.",updated_at:new Date().toISOString()},{onConflict:"hhg_property_id,report_type"});
+       if(syncErr)throw new Error("Sync state update failed: "+syncErr.message);
+     }
    }
    await db.from("cloudbeds_sync_log").insert({hhg_property_id:id,cloudbeds_property_id:String(m.cloudbeds_property_id),sync_type:"reservation_full_reconcile_chunk",endpoint:"/getReservations + /getReservationsWithRateDetails",rows_fetched:reservationCount+rateCount,status:"success",message:"Reservation rows "+reservationCount+"; rate-detail rows "+rateCount+"; pages now "+reservationPage+"/"+ratePage});
-   return out({ok:true,property_id:id,status:reservationDone&&rateDone?"complete":"running",reservation_page:reservationPage,rate_page:ratePage,reservation_done:reservationDone,rate_done:rateDone,rows_this_run:{reservations:reservationCount,rate_details:rateCount},processing});
+   return out({ok:true,property_id:id,status:reservationDone&&rateDone?(processing?.processing_done?"complete":"processing"):"running",reservation_page:reservationPage,rate_page:ratePage,reservation_done:reservationDone,rate_done:rateDone,rows_this_run:{reservations:reservationCount,rate_details:rateCount},processing});
  }catch(e){
    const msg=e instanceof Error?e.message:"Unknown error";
    await db.from("cloudbeds_full_sync_state").update({status:"failed",last_run_at:new Date().toISOString(),last_message:msg,updated_at:new Date().toISOString()}).eq("property_id",id);
