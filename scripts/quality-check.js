@@ -71,8 +71,10 @@ check('Pace prefers detailed daily Cloudbeds snapshots over monthly ADR aggregat
   for (const token of ['const paceDaily = new Map()', "source_type:'cloudbeds_daily'", 'paceMonthly.forEach((item,key)=>{if(!paceDaily.has(key))paceDaily.set(key,item);})']) {
     if (!loader.includes(token)) throw new Error('Daily snapshot precedence missing '+token);
   }
-  if (!pace.includes("r.source_type==='cloudbeds_daily'")) throw new Error('Sparse daily Cloudbeds captures are not accepted');
-  if (pace.includes('Number(r.row_count)>=daysInStayMonth') === false) throw new Error('Legacy monthly completeness guard missing');
+  if (!pace.includes('Number(r.row_count)===daysInStayMonth')) throw new Error('Full stay-month coverage is required');
+  if (!pace.includes('Number(r.first_stay_day)===1') || !pace.includes('Number(r.last_stay_day)===daysInStayMonth')) throw new Error('Capture boundary validation missing');
+  if (!pace.includes('if(!completeCapture)return;')) throw new Error('Incomplete capture is not excluded before map creation');
+  if (pace.includes("Number(r.row_count)>0")) throw new Error('Partial snapshots must not be accepted');
 });
 
 check('ADR parser maps Accommodations Booked by year', () => {
