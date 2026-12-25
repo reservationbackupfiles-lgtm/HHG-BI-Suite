@@ -56,9 +56,25 @@ check('Pace month selector is anchored to current month', () => {
   const end = html.indexOf('/* Day grid (bookings received', start);
   if (start < 0 || end < 0) throw new Error('Pace function not found');
   const pace = html.slice(start, end);
-  for (const token of ["const now=today(),captureMonth=now.slice(0,7)", 'paceMonthOffset', 'This month', 'Next month', 'captureDays', 'Added since last upload', 'completeMonthly']) {
+  for (const token of ["const now=today(),captureMonth=now.slice(0,7)", 'paceMonthOffset', 'This month', 'Next month', 'captureDays', 'Added since last upload', 'completeCapture']) {
     if (!pace.includes(token)) throw new Error('Pace missing '+token);
   }
+});
+
+check('Pace prefers detailed daily Cloudbeds snapshots over monthly ADR aggregates', () => {
+  const start = html.indexOf('function pace(){');
+  const end = html.indexOf('/* Day grid (bookings received', start);
+  const pace = html.slice(start, end);
+  const loadStart = html.indexOf('async function load(){');
+  const loadEnd = html.indexOf('const refreshBtn', loadStart);
+  const loader = html.slice(loadStart, loadEnd);
+  for (const token of ['const paceDaily = new Map()', "source_type:'cloudbeds_daily'", 'paceMonthly.forEach((item,key)=>{if(!paceDaily.has(key))paceDaily.set(key,item);})']) {
+    if (!loader.includes(token)) throw new Error('Daily snapshot precedence missing '+token);
+  }
+  if (!pace.includes('Number(r.row_count)===daysInStayMonth')) throw new Error('Full stay-month coverage is required');
+  if (!pace.includes('Number(r.first_stay_day)===1') || !pace.includes('Number(r.last_stay_day)===daysInStayMonth')) throw new Error('Capture boundary validation missing');
+  if (!pace.includes('if(!completeCapture)return;')) throw new Error('Incomplete capture is not excluded before map creation');
+  if (pace.includes("Number(r.row_count)>0")) throw new Error('Partial snapshots must not be accepted');
 });
 
 check('ADR parser maps Accommodations Booked by year', () => {

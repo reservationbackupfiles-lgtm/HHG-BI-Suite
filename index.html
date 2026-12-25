@@ -981,13 +981,33 @@ main{padding:0 30px 34px;max-width:1800px;width:100%;margin:0 auto}
 .two{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-bottom:14px}.ch{height:270px}
 table{font-size:12px}th{font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;color:#7A8983}th,td{padding:10px 11px;border-bottom:1px solid #EDF0EE}tr.tot td{border-top:1px solid #C8D2CD}
 .note{font-size:11px;color:#85918C}.rst{border-color:#E0E6E2;border-radius:7px;font-size:11px}
-.kpi-help-btn{display:none}.kpi-help-pop{display:none}
+
 .pickup-card{padding:18px}.pickup-head h3{font-size:14px}.pickup-chart{height:255px}
 .dm th{font-size:10px;letter-spacing:.03em}.dm th,.dm td{padding:8px 7px}.dm td b{font-size:12px}.dm .f{min-width:170px}
 .res-scroll-card{height:calc(100vh - 320px);min-height:420px}.res-table-scroll{overscroll-behavior:contain}
 .res-monitor-kpis .c{min-height:90px}
 @media(max-width:900px){#app{grid-template-columns:1fr}aside{position:relative;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center}main{padding:0 16px 24px}.two{grid-template-columns:1fr}}
 @media(max-width:600px){.top{padding:14px 0}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.c{padding:12px}.c b{font-size:21px}.p{padding:13px}.ch{height:230px}}
+</style>
+<style id="hhg-design">
+html:not([data-theme="dark"]){--bg:#f7f8f8;--card:#fff;--ink:#1c2423;--mut:#737d7b;--line:#e9eceb;--sea:#146c5c}
+body{font:13px/1.45 Inter,Manrope,system-ui,sans-serif}
+#app{grid-template-columns:190px minmax(0,1fr)}
+aside{background:var(--card,#fff);color:var(--ink);border-right:1px solid var(--line);box-shadow:none;padding:16px 10px;gap:2px}
+.brand{color:var(--ink);font-size:14px;letter-spacing:0;padding:2px 10px 16px}.brand b{color:var(--sea)}
+.nav,.nav-subitem{color:var(--mut);min-height:34px;padding:7px 10px;border:0;border-radius:6px;font-weight:500}
+.nav:hover{background:var(--bg);color:var(--ink)}.nav.on{background:var(--bg);color:var(--sea);font-weight:700;box-shadow:none}
+.nav-mark{display:none}.who{border-top:1px solid var(--line);color:var(--ink)}.account-menu-trigger{color:var(--ink)}
+main{padding:0 24px 24px}.top{padding:16px 0 12px;margin-bottom:14px;border-bottom:1px solid var(--line)}.top h1{font-size:18px;color:var(--ink);margin:0}
+.cards{grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin-bottom:12px}
+.c,.p,.upload-card,.summary-card,.log-card,.users-card{background:var(--card,#fff);border:1px solid var(--line);border-radius:8px;box-shadow:none}
+.c{padding:12px 14px;min-height:0}.c:hover{transform:none;box-shadow:none}.c small{font-size:11px;letter-spacing:0;text-transform:none;color:var(--mut);display:block}
+.c b{font-size:20px;color:var(--ink);display:block;margin:2px 0}.c i{font-style:normal;font-size:11px}
+.p{padding:14px;margin-bottom:12px}.p h3{font-size:13px;color:var(--ink);margin:0 0 10px}
+table th{background:transparent;text-transform:none;letter-spacing:0;font-size:11px;font-weight:500;color:var(--mut)}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line)}.btn{background:var(--sea);border-radius:6px;box-shadow:none}.btn:hover{transform:none}
+.tab,.pill,.filter-pill,.prop-filter-toggle,input,select{border-radius:6px;min-height:32px}.up{color:#16804a}.dn{color:#c13e36}
+@media(max-width:900px){#app{grid-template-columns:1fr}main{padding:0 12px 16px}}
 </style>
 </head>
 <body>
@@ -1319,7 +1339,11 @@ async function fetchAll(t, mod){
   let out=[], from=0;
   for(;;){
     let q = sb.from(t).select('*'); if (mod) q = mod(q);
-    const {data,error} = await q.range(from, from+999);
+    let {data,error} = await q.order('id').range(from, from+999);
+    if (error && error.code==='42703') { // table has no id column
+      let plain = sb.from(t).select('*'); if (mod) plain = mod(plain);
+      ({data,error} = await plain.range(from, from+999));
+    }
     if (error) throw error;
     out.push(...data); if (data.length<1000) return out; from += 1000;
   }
@@ -1364,7 +1388,7 @@ async function start(user){
     }
   }
 
-  const activeColumnUnavailable = (
+  const activeColumnUnavailable = !!profileError && (
     ['42703','PGRST204','PGRST200'].includes(profileError.code) ||
     /column .*active.* does not exist|could not find .*active.* column|schema cache/i.test(profileError.message || '')
   );
@@ -1485,6 +1509,23 @@ async function load(){
     // These preserve the historical upload dates that are absent from pace_snapshots.
     // For dates/months not represented in ADR history, fall back to Cloudbeds Pace rows.
     // Never rebuild an old snapshot from today's reservations/staging data.
+    // Prefer Cloudbeds daily Pace snapshots over monthly ADR aggregates.
+    // The latter contain one row per month (usually day 01), and must never
+    // mask a detailed daily snapshot for the same property/capture/stay month.
+    const paceDaily = new Map();
+    rawPace.forEach(r=>{
+      const stay=String(r.stay_date||''), snap=String(r.snapshot_date||'').slice(0,10);
+      const property=codeById[String(r.property_id)], year_no=+stay.slice(0,4), month_no=+stay.slice(5,7);
+      if(!property||!snap||!year_no||!month_no)return;
+      const key=[property,snap,year_no,month_no].join('|');
+      const stayDay=+stay.slice(8,10);
+      const item=paceDaily.get(key)||{property,snapshot_date:snap,year_no,month_no,rooms_sold:0,room_revenue:0,row_count:0,first_stay_day:stayDay,last_stay_day:stayDay,source_type:'cloudbeds_daily'};
+      item.rooms_sold+=Number(r.room_nights)||0;
+      item.row_count++;
+      item.first_stay_day=Math.min(item.first_stay_day,stayDay);
+      item.last_stay_day=Math.max(item.last_stay_day,stayDay);
+      paceDaily.set(key,item);
+    });
     const paceMonthly = new Map();
     rawAdrHistory.filter(r=>r.ingestion_source==null).forEach(r=>{
       const stay=String(r.stay_date||''), snap=String(r.snapshot_date||'').slice(0,10);
@@ -1492,7 +1533,7 @@ async function load(){
       if(!property||!snap||!year_no||!month_no)return;
       const key=[property,snap,year_no,month_no].join('|');
       const stayDay=+stay.slice(8,10);
-      const item=paceMonthly.get(key)||{property,snapshot_date:snap,year_no,month_no,rooms_sold:0,room_revenue:0,row_count:0,first_stay_day:stayDay,last_stay_day:stayDay};
+      const item=paceMonthly.get(key)||{property,snapshot_date:snap,year_no,month_no,rooms_sold:0,room_revenue:0,row_count:0,first_stay_day:stayDay,last_stay_day:stayDay,source_type:'adr_monthly'};
       item.rooms_sold+=Number(r.rooms_sold)||0;
       item.room_revenue+=Number(r.room_revenue)||0;
       item.row_count++;
@@ -1500,24 +1541,10 @@ async function load(){
       item.last_stay_day=Math.max(item.last_stay_day,stayDay);
       paceMonthly.set(key,item);
     });
-    const paceFallback = new Map();
-    rawPace.forEach(r=>{
-      const stay=String(r.stay_date||''), snap=String(r.snapshot_date||'').slice(0,10);
-      const property=codeById[String(r.property_id)], year_no=+stay.slice(0,4), month_no=+stay.slice(5,7);
-      if(!property||!snap||!year_no||!month_no)return;
-      const key=[property,snap,year_no,month_no].join('|');
-      const stayDay=+stay.slice(8,10);
-      const item=paceFallback.get(key)||{property,snapshot_date:snap,year_no,month_no,rooms_sold:0,room_revenue:0,row_count:0,first_stay_day:stayDay,last_stay_day:stayDay};
-      item.rooms_sold+=Number(r.room_nights)||0;
-      item.row_count++;
-      item.first_stay_day=Math.min(item.first_stay_day,stayDay);
-      item.last_stay_day=Math.max(item.last_stay_day,stayDay);
-      paceFallback.set(key,item);
-    });
-    paceFallback.forEach((item,key)=>{
-      if(!paceMonthly.has(key))paceMonthly.set(key,item);
-    });
-    S.adrPace = [...paceMonthly.values()].map(r=>({...r,
+    // Daily snapshots win. Monthly ADR is retained only as a fallback where
+    // no daily Pace report exists for that exact property/capture/month.
+    paceMonthly.forEach((item,key)=>{if(!paceDaily.has(key))paceDaily.set(key,item);});
+    S.adrPace = [...paceDaily.values()].map(r=>({...r,
       room_night_capacity:(S.pm[r.property]?.total_rooms||0)*dim(r.year_no,r.month_no)
     }));
     // Keep the Cloudbeds Pace Report rows available as the underlying validation dataset.
@@ -1549,7 +1576,8 @@ async function refreshLiveData({quiet=true,forceRender=true}={}){
     const ok=await load();
     if(!ok)throw new Error('Data refresh failed.');
     lastSuccessfulRefresh=new Date();updateFreshness();
-    if(forceRender&&S.view!=='admin'&&S.view!=='users')show(S.view);
+    if(!quiet)rmTransactionCache=null;
+    if(forceRender&&S.view!=='admin'&&S.view!=='users'&&(!quiet||!['recon','api','managementReport','rates'].includes(S.view)))show(S.view);
     if(button&&!quiet)button.textContent='✓ Refreshed';
     return true;
   }catch(error){
@@ -1760,7 +1788,7 @@ function recon(){
     if(isFlag(r.refund_flag)||/refund/.test(t))return 'Refunds';
     if(type==='room rate'||type==='room revenue'||rr==='room rate'||rr==='room revenue - manual'||rr==='room revenue')return 'Room Revenue';
     if(type==='payment'||/payment|deposit|collection|paid/.test(type))return 'Payments';
-    if(type==='tax'||hasValue(r.tax_type)||/\\btax\\b|vat/.test(type))return 'Taxes';
+    if(type==='tax'||hasValue(r.tax_type)||/\btax\b|vat/.test(type))return 'Taxes';
     if(type==='fee'||hasValue(r.fee_type)||/fee|service charge/.test(type))return 'Fees';
     if(type==='adjustment'||isFlag(r.adjustment_flag)||/adjustment|correction/.test(t))return 'Adjustments';
     if(type==='items & services'||type==='add-on'||r.pos_charge_category||r.item_service_category||/add.?on|item|service|pos charge|food|beverage|transport|tour|laundry|massage|rental/.test(t))return 'Ancillary Revenue';
@@ -2438,6 +2466,10 @@ function dash(){
       }).join('')}</tbody>
     </table></div>
   </div>
+  <div class="p pickup-card"><div class="pickup-head"><h3>Daily pickup</h3>
+  <div class="pickup-tabs">${['Revenue','Total','By Hotel','By Source'].map(m=>'<button type="button" data-pick-view="'+m+'">'+m+'</button>').join('')}</div></div>
+  <div class="pickup-chart"><canvas id="dailyPickupChart"></canvas></div>
+  <div class="pickup-summary" id="dailyPickupSummary"></div><p class="note" id="dailyPickupNote"></p></div>
   <p class="note">Occupancy = rooms sold ÷ available room nights. The property table follows the selected year, month, and property filters.</p>`;
   bind(['year','month'], dash);
   bindDailyPickup();
@@ -2550,11 +2582,16 @@ function pace(){
   const monthData=S.adrPace.filter(r=>r.year_no===stayYear&&r.month_no===stayMonthNo&&selected.includes(r.property));
   const byCapture=new Map();
   monthData.forEach(r=>{
+    // Only accept a property capture when every stay date in the month is
+    // represented. A one-row monthly ADR aggregate (for example Villa V's
+    // 1,064 RN on Jan 1) is not a daily Pace snapshot and must never enter the
+    // matrix or pickup calculation.
+    const completeCapture=Number(r.row_count)===daysInStayMonth
+      && Number(r.first_stay_day)===1
+      && Number(r.last_stay_day)===daysInStayMonth;
+    if(!completeCapture)return;
     if(!byCapture.has(r.snapshot_date))byCapture.set(r.snapshot_date,new Map());
-    // A complete monthly capture must contain one record for every stay date.
-    // Partial current-month extracts are not allowed to overwrite a complete prior capture.
-    const completeMonthly=(Number(r.row_count)===1&&Number(r.first_stay_day)===1)||(Number(r.row_count)>=daysInStayMonth&&Number(r.first_stay_day)===1&&Number(r.last_stay_day)===daysInStayMonth);
-    if(completeMonthly)byCapture.get(r.snapshot_date).set(r.property,Number(r.rooms_sold)||0);
+    byCapture.get(r.snapshot_date).set(r.property,Number(r.rooms_sold)||0);
   });
   const captures=[...byCapture.keys()].filter(d=>d<=now).sort();
   const latest=captures.at(-1)||null;
@@ -2642,7 +2679,7 @@ function ddPop(){
   const x = src.rows.filter(r=>(!d.d||+r._k.slice(8)===d.d) && (d.c==='ALL'||r.property===d.c)).sort((a,b)=>(a.check_in||'')<(b.check_in||'')?-1:1);
   const nm = d.c==='ALL' ? 'All hotels' : (S.pm[d.c]?.name||d.c), all = d.c==='ALL';
   const head = [...(all?['Hotel']:[]),'Guest name','Check-in','Check-out','Source','Room type','Nights',src.vlabel];
-  const body = x.map(r=>[...(all?[S.pm[r.property]?.name||r.property]:[]),r.guest_name||'–',r.check_in?fd(r.check_in):'–',r.check_out?fd(r.check_out):'–',r.src||r.source||'–',r.room_type&&r.room_type!=='-'?r.room_type:'–',fmt(r.room_nights),php(r._v)]);
+  const body = x.map(r=>[...(all?[S.pm[r.property]?.name||r.property]:[]),escapeHtml(r.guest_name||'–'),r.check_in?fd(r.check_in):'–',r.check_out?fd(r.check_out):'–',escapeHtml(r.src||r.source||'–'),escapeHtml(r.room_type&&r.room_type!=='-'?r.room_type:'–'),fmt(r.room_nights),php(r._v)]);
   body.push([...(all?['']:[]),`<b>${x.length} bookings</b>`,'','','','',`<b>${fmt(sm(x,'room_nights'))}</b>`,`<b>${php(sm(x,'_v'))}</b>`]);
   return `<div class="ov" data-a="ddx"><div class="dlg" role="dialog" aria-modal="true" aria-label="Booking details" data-a="noop"><div class="dh"><h3>${nm} · ${d.d?src.month.slice(0,3)+' '+d.d:src.month}</h3><button class="nb" data-a="ddx" aria-label="Close">✕</button></div>${tbl(head,body)}<p class="note">Guest names appear when the PMS export includes them.</p></div></div>`;
 }
@@ -3060,7 +3097,7 @@ const all = S.res.map(r => ({...r, src:normalizeSource(r.source)}));
       : (+r.room_nights || +reservation.room_nights || 0);
     return [
       S.pm[r.property]?.name || r.property,
-      r.guest_name || r.guest_full_name || r.name || reservation.guest_name || reservation.guest_full_name || '–',
+      escapeHtml(r.guest_name || r.guest_full_name || r.name || reservation.guest_name || reservation.guest_full_name || '–'),
       normalizeSource(r.source || reservation.source || '–'),
       r.booking_date ? fd(r.booking_date) : (reservation.booking_date ? fd(reservation.booking_date) : '–'),
       checkIn ? fd(checkIn) : '–',
@@ -3133,7 +3170,7 @@ async function admin(){
     const files=[...$('#fAll').files];
     const propName=$('#upP').selectedOptions[0]?.textContent||'the selected property';
     if(!files.length){toast('Choose at least one report file.','error');return;}
-    if(files.length>4){toast('Select up to 4 report files for one property.','error');return;}
+    if(files.length>5){toast('Select up to 5 report files for one property.','error');return;}
     if(await showUploadConfirm(`Upload <b>${files.length}</b> selected report file(s) for <b>${propName}</b>?`)) await doUpload();
   };
   $('#ld').onchange = e => { S.logDate = e.target.value || today(); S.logPage = 1; loadLog(); };
@@ -3152,7 +3189,7 @@ async function loadLog(){
   const pageSize=15, totalPages=Math.max(1,Math.ceil(data.length/pageSize));
   S.logPage=Math.min(Math.max(1,S.logPage||1),totalPages);
   const start=(S.logPage-1)*pageSize, visibleLogs=data.slice(start,start+pageSize);
-  const tableHtml=tbl(['Date / Time','Property','Report','Rows','Result'],visibleLogs.map(r=>[new Date(r.created_at).toLocaleString('en-PH',{year:'numeric',month:'short',day:'2-digit',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Manila'}),S.props.find(p=>p.id===r.property_id)?.name||'—',r.report||'—',fmt(r.rows),goodRows.includes(r)?'<span class="status-ok">Saved</span>':`<span class="status-error">${r.message||r.result||'Error'}</span>`]));
+  const tableHtml=tbl(['Date / Time','Property','Report','Rows','Result'],visibleLogs.map(r=>[new Date(r.created_at).toLocaleString('en-PH',{year:'numeric',month:'short',day:'2-digit',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Manila'}),S.props.find(p=>p.id===r.property_id)?.name||'—',r.report||'—',fmt(r.rows),goodRows.includes(r)?'<span class="status-ok">Saved</span>':`<span class="status-error">${escapeHtml(r.message||r.result||'Error')}</span>`]));
   const pager=data.length?`<div class="log-pager"><button type="button" id="logPrev" ${S.logPage<=1?'disabled':''} aria-label="Previous page">‹</button><span>Page <b>${S.logPage}</b> of <b>${totalPages}</b></span><select id="logPageSelect" aria-label="Choose log page">${Array.from({length:totalPages},(_,i)=>`<option value="${i+1}" ${i+1===S.logPage?'selected':''}>Page ${i+1}</option>`).join('')}</select><button type="button" id="logNext" ${S.logPage>=totalPages?'disabled':''} aria-label="Next page">›</button><span class="log-page-count">Showing ${data.length?start+1:0}–${Math.min(start+pageSize,data.length)} of ${data.length} logs · 15 per page</span></div>`:'';
   const logbox=$('#logbox'); if(!logbox)return; logbox.innerHTML=data.length?tableHtml+pager:'<p class="mu">No uploads on this day.</p>'; 
   const prev=$('#logPrev'),next=$('#logNext'),pageSelect=$('#logPageSelect');
@@ -3168,7 +3205,7 @@ async function loadAuthActivity(date){
   const rows=(data||[]).map(r=>{let meta={};try{meta=JSON.parse(r.details||'{}');}catch(_){meta={};}return {...r,meta};});
   box.innerHTML=rows.length?tbl(['Date / Time','Employee','Company ID','Email','Activity','Role'],rows.map(r=>[
     new Date(r.created_at).toLocaleString('en-PH',{year:'numeric',month:'short',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',timeZone:'Asia/Manila'}),
-    r.meta.employee_name||'—',r.meta.employee_id||'—',r.user_email||'—',
+    escapeHtml(r.meta.employee_name||'—'),escapeHtml(r.meta.employee_id||'—'),escapeHtml(r.user_email||'—'),
     r.action==='login'?'<span class="status-ok">Login</span>':'<span class="status-error">Logout</span>',
     r.meta.role||'—'
   ])):'<p class="mu">No login or logout activity recorded on this date.</p>';
@@ -3241,7 +3278,7 @@ async function doUpload(){
   const files=[...$('#fAll').files];
   $('#log').textContent='';
   if(!files.length){L('Choose the report files.');toast('Choose at least one report file.','error');return;}
-  if(files.length>4){L('Select up to 4 files for one property.');toast('Select up to 4 files for one property.','error');return;}
+  if(files.length>5){L('Select up to 5 files for one property.');toast('Select up to 5 files for one property.','error');return;}
   $('#up').disabled=true; $('#up').textContent='Uploading…';
   const jobs=[];
   for(const file of files){
@@ -3340,7 +3377,7 @@ async function users(){
     const empId=u.employee_id||'—';
     const roleLabel=u.role==='admin'?'Admin':'Viewer';
     const actions=`<div class="user-actions"><button type="button" class="btn user-action-btn user-edit" data-user-id="${u.id}">Edit</button>${self?'<span class="mu">Current user</span>':`<button type="button" class="btn user-action-btn user-access ${active?'user-deactivate':'user-activate'}" data-user-id="${u.id}" data-active="${active}" data-email="${encodeURIComponent(fullName)}">${active?'Deactivate':'Reactivate'}</button>`}</div>`;
-    return [fullName,empId,roleLabel,active?`<span class="status-ok">Active</span>`:`<span class="status-error">Deactivated</span>`,actions];
+    return [escapeHtml(fullName),escapeHtml(empId),roleLabel,active?`<span class="status-ok">Active</span>`:`<span class="status-error">Deactivated</span>`,actions];
   });
   $('#view').innerHTML=`<div class="p users-card"><h3>Users and access</h3><p class="note">Create employee accounts, assign roles, update employee names and Company IDs, and manage account access. Email remains the login credential for now.</p><div class="user-create"><h4>Add account</h4><div class="user-create-fields"><div><label for="newUserEmail">Email</label><input id="newUserEmail" type="email" placeholder="name@company.com" required></div><div><label for="newUserPassword">Temporary password</label><input id="newUserPassword" type="password" minlength="8" placeholder="At least 8 characters" required></div><div><label for="newUserRole">Role</label><select id="newUserRole"><option value="viewer">Viewer</option><option value="admin">Admin</option></select></div><button type="button" class="btn" id="createUser">Create account</button></div><p class="note">Creates the account and emails the temporary login credentials. Temporary password expires after 24 hours. User must change it at first login. Never put service-role or email-provider keys in this website.</p><p id="userActionMsg" class="note"></p></div><div class="user-table-wrap">${rows.length?tbl(['Employee name','Company ID','Role','Status','Action'],rows):'<p class="mu">No profiles found.</p>'}</div><p class="note">Deactivation preserves the account and its records but blocks future sign-ins. Reactivation restores access.</p><div class="user-edit-modal" id="userEditModal" hidden><div class="user-edit-backdrop" data-close-user-edit></div><section class="user-edit-card" role="dialog" aria-modal="true" aria-labelledby="userEditTitle"><div class="user-edit-head"><h3 id="userEditTitle">Edit employee details</h3><button type="button" class="user-edit-x" id="closeUserEdit" aria-label="Close">×</button></div><div class="user-edit-fields"><input type="hidden" id="editUserId"><div><label for="editUserFirst">First name</label><input id="editUserFirst" maxlength="80" placeholder="First name"></div><div><label for="editUserLast">Last name</label><input id="editUserLast" maxlength="80" placeholder="Last name"></div><div style="grid-column:1/-1"><label for="editUserEmail">Email address</label><input id="editUserEmail" type="email" maxlength="254" autocomplete="off" placeholder="name@company.com" required></div><div style="grid-column:1/-1"><label for="editUserEmployeeId">Company ID</label><input id="editUserEmployeeId" maxlength="40" placeholder="e.g. EP000546"></div><div style="grid-column:1/-1"><label for="editUserRole">Role</label><select id="editUserRole"><option value="viewer">Viewer</option><option value="admin">Admin</option></select></div><p id="editUserMessage" class="note"></p><div class="user-edit-actions"><button type="button" class="btn user-action-btn user-edit-cancel" id="cancelUserEdit">Cancel</button><button type="button" class="btn user-action-btn" id="saveUserProfile">Save changes</button></div></div></section></div></div>`;
   const view=$('#view');
