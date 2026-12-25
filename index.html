@@ -2582,18 +2582,16 @@ function pace(){
   const monthData=S.adrPace.filter(r=>r.year_no===stayYear&&r.month_no===stayMonthNo&&selected.includes(r.property));
   const byCapture=new Map();
   monthData.forEach(r=>{
+    // Only accept a property capture when every stay date in the month is
+    // represented. A one-row monthly ADR aggregate (for example Villa V's
+    // 1,064 RN on Jan 1) is not a daily Pace snapshot and must never enter the
+    // matrix or pickup calculation.
+    const completeCapture=Number(r.row_count)===daysInStayMonth
+      && Number(r.first_stay_day)===1
+      && Number(r.last_stay_day)===daysInStayMonth;
+    if(!completeCapture)return;
     if(!byCapture.has(r.snapshot_date))byCapture.set(r.snapshot_date,new Map());
-    // A complete monthly capture must contain one record for every stay date.
-    // Partial current-month extracts are not allowed to overwrite a complete prior capture.
-    // Cloudbeds Pace is sparse by design: it returns stay dates with booked
-    // room nights, not explicit zero rows for every calendar date. A daily
-    // snapshot with rows is usable; legacy ADR monthly aggregates still need
-    // their full-month shape check to avoid treating a single monthly total as
-    // a daily capture.
-    const completeCapture=r.source_type==='cloudbeds_daily'
-      ? Number(r.row_count)>0
-      : (Number(r.row_count)>=daysInStayMonth&&Number(r.first_stay_day)===1&&Number(r.last_stay_day)===daysInStayMonth);
-    if(completeCapture)byCapture.get(r.snapshot_date).set(r.property,Number(r.rooms_sold)||0);
+    byCapture.get(r.snapshot_date).set(r.property,Number(r.rooms_sold)||0);
   });
   const captures=[...byCapture.keys()].filter(d=>d<=now).sort();
   const latest=captures.at(-1)||null;
