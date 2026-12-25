@@ -2604,8 +2604,8 @@ function pace(){
   }).join('');
   body+='<tr class="tr"><td class="f"><b>All hotels</b><small>'+fmt(capacity)+' room nights</small></td>'+totals+'</tr>';
   const pickupCells=snapshots.map((d,i)=>{
-    const values=props.map(p=>byProp.get(p.code).changes.get(d)).filter(v=>v!==undefined&&v!==null);
-    if(i===0||!values.length)return '<td><b class="mu">–</b></td>';
+    const values=props.map(p=>byProp.get(p.code).changes.get(d));
+    if(i===0||!values.length||values.some(v=>v===undefined||v===null))return '<td><b class="mu">–</b><small>incomplete</small></td>';
     const v=values.reduce((x,y)=>x+y,0),priorTotal=props.reduce((n,p)=>{const x=byProp.get(p.code),idx=x.rows.findIndex(r=>r.snapshot_date===d);return n+(idx>0?x.rows[idx-1].rooms_sold:0);},0);
     const cls=v>0?'up':v<0?'dn':'mu';
     return '<td><b class="'+cls+'">'+sign(v)+fmt(Math.abs(v))+'</b><small>'+sign(v)+pct(priorTotal?Math.abs(v)/priorTotal:NaN)+'</small></td>';
@@ -2629,7 +2629,7 @@ function pace(){
     kpiHelp('Occupancy for the month',monthRows.length?pct(capacity?latestTotal/capacity:NaN):'–','<strong>Formula:</strong> Latest booked room nights ÷ total room-night capacity × 100.<br><strong>Reads:</strong> Room nights on the books and property inventory × days in the selected stay month.')+
     kpiHelp('Daily net pickup vs previous day',comparable.length?sign(added)+fmt(Math.abs(added)):'–',(comparable.length?fmt(prior)+' before (comparable properties)':'Need at least two snapshots')+'<br><strong>Reads:</strong> Difference between the latest and previous available ADR snapshots, comparing properties with both uploads.')+
     (S.role==='admin'?kpiHelp('Missing uploads',String(missing),(missing?'Properties without the latest snapshot: '+props.filter(p=>!byProp.get(p.code).rows.some(r=>r.snapshot_date===latestCapture)).map(p=>p.code).join(', '):'All selected properties have a snapshot')+'<br><strong>Reads:</strong> ADR snapshot availability for each selected property.'):'')+'</div>'+
-    '<div class="p"><h3>Daily net pickup</h3><div class="ch" style="height:190px"><canvas id="pacePickupChart"></canvas></div><p class="note">Net change in room nights on the books between consecutive Cloudbeds captures. Positive = added; negative = removed.</p></div>'+ '<div class="p"><h3>Room nights on the books for '+reportMonthLabel(stay)+', by Cloudbeds capture date</h3>'+
+    '<div class="p"><h3>Daily net pickup</h3><div class="ch" style="height:190px"><canvas id="pacePickupChart"></canvas></div><p class="note">Net change in room nights on the books between consecutive Cloudbeds captures. Shown only when every selected property has both consecutive captures. Positive = added; negative = removed.</p></div>'+ '<div class="p"><h3>Room nights on the books for '+reportMonthLabel(stay)+', by Cloudbeds capture date</h3>'+
     (monthRows.length?'<div class="daygrid-scroll"><table class="dm">'+head+'<tbody>'+body+'</tbody></table></div>'+
     '<p class="note">Pace is based on the complete Cloudbeds room-night position captured in each daily snapshot. Columns show each snapshot date in the current calendar month. The selected stay month controls the Accommodations Booked figures shown in those columns (including 2027 stay months). Past dates without a report are marked no upload; future upload dates remain blank. Each column is a snapshot date; values show the sum of all booked room nights across every stay date in the selected month and the percentage of monthly room-night capacity. The bottom row shows the net increase or decrease since the previous available upload. Green = increase; red = decrease. A blank/no upload means no Cloudbeds Pace snapshot was recorded for that property and date.</p>':
     '<p class="note">No Cloudbeds Pace snapshots are available for '+reportMonthLabel(stay)+'. The scheduled Cloudbeds sync captures the latest Accommodation Booked position automatically.</p>')+'</div>';
@@ -2637,8 +2637,8 @@ function pace(){
   if(pickupCanvas){
     const pickupData=snapshots.map((d,i)=>{
       if(i===0)return null;
-      const vals=props.map(p=>byProp.get(p.code).changes.get(d)).filter(v=>v!==undefined&&v!==null);
-      return vals.length?vals.reduce((sum,v)=>sum+v,0):null;
+      const vals=props.map(p=>byProp.get(p.code).changes.get(d));
+      return vals.length&&vals.every(v=>v!==undefined&&v!==null)?vals.reduce((sum,v)=>sum+v,0):null;
     });
     charts.push(new Chart(pickupCanvas,{type:'bar',data:{labels:snapshots.map(dateLabel),datasets:[{label:'Net room-night pickup',data:pickupData,backgroundColor:pickupData.map(v=>v===null?'#D8DEDA':v>=0?'#176B63':'#B85C54'),borderRadius:4,maxBarThickness:28}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>c.parsed.y===null?'No comparable capture':(c.parsed.y>0?'+':'')+fmt(c.parsed.y)+' room nights'}}},scales:{x:{grid:{display:false},ticks:{font:{size:10}}},y:{grid:{color:'#EEF1EF'},ticks:{font:{size:10},callback:v=>(v>0?'+':'')+fmt(v)}}}}}));
   }
