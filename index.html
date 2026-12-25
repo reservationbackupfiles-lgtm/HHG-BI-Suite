@@ -2531,60 +2531,74 @@ function compare(){
 function pace(){
   $('#ttl').textContent='Pace';
   const selected=selectedCodes(),props=S.props.filter(p=>selected.includes(p.code));
-  const currentYear=+today().slice(0,4);
-  const year=Number.isInteger(+S.paceReportYear)?+S.paceReportYear:currentYear;
-  S.paceReportYear=year;
-  const month=Number.isInteger(+S.paceReportMonth)&&+S.paceReportMonth>=1&&+S.paceReportMonth<=12?+S.paceReportMonth:+today().slice(5,7);
-  S.paceReportMonth=month;
-  const reportYear=year===currentYear?'This Year':year===currentYear-1?'Last Year':null;
-  const compareYear=year===currentYear?'Last Year':year===currentYear-1?'This Year':null;
-  const reportByProperty=new Map(S.cloudbedsPace.map(r=>[r.property,r]));
-  const dayCount=dim(year,month),monthKey=pad(month);
-  const monthOptions=Array.from({length:12},(_,i)=>'<option value="'+(i+1)+'" '+(month===i+1?'selected':'')+'>'+MN[i]+'</option>').join('');
-  const yearOptions=[currentYear,currentYear-1].map(y=>'<option value="'+y+'" '+(year===y?'selected':'')+'>'+y+'</option>').join('');
-  const controls='<div class="bar pace-toolbar">'+sharedPropertyFilter()+'<div style="display:flex;gap:8px;align-items:center"><select id="paceReportMonth" aria-label="Stay month">'+monthOptions+'</select><select id="paceReportYear" aria-label="Report year">'+yearOptions+'</select></div></div>';
-  const fmt=n=>Math.round(Number(n||0)).toLocaleString('en-PH');
-  const php=n=>'₱'+Number(n||0).toLocaleString('en-PH',{minimumFractionDigits:0,maximumFractionDigits:0});
-  const pct=n=>Number.isFinite(n)?Math.round(n)+'%':'–';
-  const dates=Array.from({length:dayCount},(_,i)=>monthKey+'-'+pad(i+1));
-  const val=(record,period,key,metric)=>{const x=record?.[period]?.[key];const v=x?.[metric];return typeof v==='number'?v:null;};
-  const dailyTotal=dates.map(d=>props.reduce((sum,p)=>{const rec=reportByProperty.get(p.code)?.payload?.records?.[d.slice(5)];return sum+(val(rec,reportYear,'rooms_sold','sum')||0);},0));
-  const monthlyRooms=dailyTotal.reduce((a,b)=>a+b,0);
-  const capacity=props.reduce((a,p)=>a+(+p.total_rooms||0)*dayCount,0);
-  const monthlyOcc=capacity?monthlyRooms/capacity*100:NaN;
-  const lastChecked=props.map(p=>reportByProperty.get(p.code)?.checked_at).filter(Boolean).sort().at(-1);
-  const availableProps=props.filter(p=>reportByProperty.has(p.code)).length;
-  const headers='<thead><tr><th class="f">Property</th>'+dates.map(d=>'<th>'+String(+d.slice(8))+'<br>'+new Date(d+'T00:00:00').toLocaleDateString('en-PH',{weekday:'short'}).toUpperCase()+'</th>').join('')+'<th>Total</th></tr></thead>';
-  const rows=props.map(p=>{
-    const source=reportByProperty.get(p.code),record=source?.payload?.records||{};
-    const cells=dates.map(d=>{
-      const r=record[d.slice(5)],v=val(r,reportYear,'rooms_sold','sum');
-      const prev=val(r,compareYear,'rooms_sold','sum');
-      if(v===null)return '<td class="no"><small class="mu">–</small></td>';
-      return '<td><b>'+fmt(v)+'</b>'+(prev===null?'':'<small class="mu">LY '+fmt(prev)+'</small>')+'</td>';
-    }).join('');
-    const total=dates.reduce((n,d)=>n+(val(record[d.slice(5)],reportYear,'rooms_sold','sum')||0),0);
-    return '<tr><td class="f"><b>'+p.name+'</b><small>'+fmt(p.total_rooms)+' rooms</small></td>'+cells+'<td><b>'+fmt(total)+'</b></td></tr>';
+  const now=today(),captureMonth=now.slice(0,7),todayDay=+now.slice(8,10);
+  const monthIndex=Number.isInteger(+S.paceMonthOffset)?Math.max(0,Math.min(4,+S.paceMonthOffset)):0;
+  S.paceMonthOffset=monthIndex;
+  const stayMonthDate=new Date(captureMonth+'-01T00:00:00');
+  stayMonthDate.setMonth(stayMonthDate.getMonth()+monthIndex);
+  const stayMonth=stayMonthDate.getFullYear()+'-'+pad(stayMonthDate.getMonth()+1);
+  const stayYear=+stayMonth.slice(0,4),stayMonthNo=+stayMonth.slice(5,7),daysInStayMonth=dim(stayYear,stayMonthNo);
+  const label=MN[stayMonthNo-1]+' '+stayYear;
+  const monthData=S.adrPace.filter(r=>r.year_no===stayYear&&r.month_no===stayMonthNo&&selected.includes(r.property));
+  const byCapture=new Map();
+  monthData.forEach(r=>{
+    if(!byCapture.has(r.snapshot_date))byCapture.set(r.snapshot_date,new Map());
+    byCapture.get(r.snapshot_date).set(r.property,Number(r.rooms_sold)||0);
+  });
+  const captures=[...byCapture.keys()].filter(d=>d<=now).sort();
+  const latest=captures.at(-1)||null;
+  const latestMap=latest?byCapture.get(latest):new Map();
+  const latestCount=props.filter(p=>latestMap.has(p.code)).length;
+  const latestComparable=props.filter(p=>latestMap.has(p.code));
+  const sumFor=(map,list)=>list.reduce((n,p)=>n+(map?.get(p.code)||0),0);
+  const capacity=list=>list.reduce((n,p)=>n+(Number(p.total_rooms)||0),0)*daysInStayMonth;
+  const fmt=n=>Math.round(Number(n)||0).toLocaleString('en-PH');
+  const pct=(n,d)=>d?(n/d*100).toFixed(1)+'%':'–';
+  const sign=n=>n>0?'+'+fmt(n):n<0?'−'+fmt(Math.abs(n)):'0';
+  const deltaFor=(date,list)=>{
+    const idx=captures.indexOf(date),prev=idx>0?byCapture.get(captures[idx-1]):null,cur=byCapture.get(date);
+    if(!prev||!cur)return null;
+    const both=list.filter(p=>prev.has(p.code)&&cur.has(p.code));
+    return both.length?{n:sumFor(cur,both)-sumFor(prev,both),before:sumFor(prev,both),count:both.length}:null;
+  };
+  const lastDelta=latest?deltaFor(latest,props):null;
+  const captureDays=Array.from({length:todayDay},(_,i)=>captureMonth+'-'+pad(i+1));
+  const selectedMonthButtons=[0,1,2,3,4].map(i=>{
+    const d=new Date(captureMonth+'-01T00:00:00');d.setMonth(d.getMonth()+i);
+    const txt=i===0?'This month':i===1?'Next month':'In '+i+' months';
+    return '<button class="tab '+(i===monthIndex?'on':'')+'" data-pace-month="'+i+'">'+txt+' · '+MN[d.getMonth()]+' '+d.getFullYear()+'</button>';
   }).join('');
-  const totalCells=dates.map(d=>{
-    const vals=props.map(p=>val(reportByProperty.get(p.code)?.payload?.records?.[d.slice(5)],reportYear,'rooms_sold','sum'));
-    return vals.some(v=>v===null)?'<td class="no"><small class="mu">incomplete</small></td>':'<td><b>'+fmt(vals.reduce((a,b)=>a+b,0))+'</b></td>';
+  const controls='<div class="bar">'+sharedPropertyFilter()+selectedMonthButtons+'</div>';
+  const cards='<div class="cards">'+
+    kpiHelp('Room nights on the books',latest?fmt(sumFor(latestMap,latestComparable)):'–',latest?'Latest upload: '+latest+' · '+label:'No capture available for '+label)+
+    kpiHelp('Occupancy for the month',latest?pct(sumFor(latestMap,latestComparable),capacity(latestComparable)):'–','Based on reporting properties: room nights ÷ available room nights for '+label+'.')+
+    kpiHelp('Added since the previous upload',lastDelta?sign(lastDelta.n):'–',lastDelta?fmt(lastDelta.before)+' before · '+lastDelta.count+' comparable properties':'Requires two comparable captures.')+
+    kpiHelp('Missing uploads',String(Math.max(0,props.length-latestCount)),latestCount===props.length?'All selected properties have a record in the latest capture.':latest?'Latest capture '+latest+' · '+latestCount+' of '+props.length+' properties reporting.':'No captures available for this stay month.')+
+    '</div>';
+  const dayHeader='<thead><tr><th class="f">Hotel</th>'+captureDays.map(d=>'<th>'+MN[+d.slice(5,7)-1]+' '+(+d.slice(8,10))+'<small>'+new Date(d+'T00:00:00').toLocaleDateString('en-PH',{weekday:'short'}).toUpperCase()+'</small></th>').join('')+'</tr></thead>';
+  const makeCells=(list,delta=false)=>captureDays.map(d=>{
+    const m=byCapture.get(d);
+    if(delta){
+      const v=deltaFor(d,list);
+      if(!v)return '<td class="pace-cal-empty">–</td>';
+      return '<td class="'+(v.n<0?'dn':'up')+'"><b>'+sign(v.n)+'</b><small>'+pct(Math.abs(v.n),capacity(list))+'</small></td>';
+    }
+    const present=list.filter(p=>m?.has(p.code));
+    if(!present.length)return '<td class="pace-cal-empty">'+(d<=now?'<span class="mu">no upload</span>':'–')+'</td>';
+    const n=sumFor(m,present),cap=capacity(present);
+    return '<td class="'+(present.length<list.length?'pace-cal-empty':'')+'"><b>'+fmt(n)+'</b><small>'+pct(n,cap)+'</small></td>';
   }).join('');
-  const table='<div class="daygrid-scroll"><table class="dm">'+headers+'<tbody>'+rows+'<tr class="tr"><td class="f"><b>All properties</b></td>'+totalCells+'<td><b>'+fmt(monthlyRooms)+'</b></td></tr></tbody></table></div>';
-  $('#view').innerHTML=controls+
-    '<div class="cards">'+
-    kpiHelp('Room nights on the books',availableProps?fmt(monthlyRooms):'–','Cloudbeds Report 96 · '+reportYear+' · sum of daily rooms_sold for '+MN[month-1]+' '+year)+
-    kpiHelp('Occupancy for the month',availableProps?pct(monthlyOcc):'–','Calculated from Report 96 room nights ÷ property room inventory × days in month.')+
-    kpiHelp('Properties reporting',availableProps+' / '+props.length,'Successful Cloudbeds Report 96 data records for the selected properties.')+
-    kpiHelp('Report last retrieved',lastChecked?new Date(lastChecked).toLocaleString('en-PH',{timeZone:'Asia/Manila'}):'Not available','Latest retrieval timestamp among selected property reports.')+'</div>'+
-    '<div class="p"><h3>Cloudbeds Pace Report 96 · '+MN[month-1]+' '+year+'</h3>'+
-    (reportYear?table:'<p class="note">Report 96 currently provides This Year ('+currentYear+') and Last Year ('+(currentYear-1)+') only. It does not contain '+year+' data.</p>')+
-    '<p class="note">Source: Cloudbeds Data Insights · Stock Report 96. Daily figures are shown exactly from the report comparison. LY values appear beneath the current-year figures. This report excludes cancelled and no-show reservations and is not a point-in-time snapshot.</p></div>'+
-    '<div class="p"><h3>Daily room nights · '+MN[month-1]+'</h3><div class="ch" style="height:230px"><canvas id="cloudbedsPaceDaily"></canvas></div></div>';
-  const canvas=$('#cloudbedsPaceDaily');
-  if(canvas&&reportYear)charts.push(new Chart(canvas,{type:'bar',data:{labels:dates.map(d=>String(+d.slice(8))),datasets:[{label:reportYear,data:dailyTotal,backgroundColor:'#176B63',borderRadius:3,maxBarThickness:22},{label:compareYear,data:dates.map(d=>props.reduce((sum,p)=>sum+(val(reportByProperty.get(p.code)?.payload?.records?.[d.slice(5)],compareYear,'rooms_sold','sum')||0),0)),backgroundColor:'#D5B46B',borderRadius:3,maxBarThickness:22}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom'}},scales:{x:{grid:{display:false}},y:{beginAtZero:true,grid:{color:'#EEF1EF'}}}}}));
-  $('#paceReportMonth').onchange=e=>{S.paceReportMonth=+e.target.value;pace();};
-  $('#paceReportYear').onchange=e=>{S.paceReportYear=+e.target.value;pace();};
+  const rows=props.map(p=>'<tr><td class="f"><b>'+p.name+'</b><small>'+fmt(p.total_rooms)+' rooms · '+fmt((+p.total_rooms||0)*daysInStayMonth)+' room nights</small></td>'+makeCells([p])+'</tr>').join('');
+  const totals='<tr class="tr"><td class="f"><b>All hotels</b><small>'+fmt(capacity(props))+' room nights</small></td>'+makeCells(props)+'</tr>';
+  const pickup='<tr class="tr"><td class="f"><button class="pickup-expand" id="pacePickupExpand" aria-expanded="'+!!S.pacePickupOpen+'"><span class="pickup-chevron">'+(S.pacePickupOpen?'▾':'▸')+'</span><span><b>Added since last upload</b><small>Net room-night movement · comparable properties</small></span></button></td>'+makeCells(props,true)+'</tr>';
+  const detail=S.pacePickupOpen?props.map(p=>'<tr class="pickup-detail-row"><td class="f">'+p.name+'</td>'+makeCells([p],true)+'</tr>').join(''):'';
+  const table='<div class="daygrid-scroll pace-cal-scroll"><table class="dm pace-cal-table">'+dayHeader+'<tbody>'+rows+totals+pickup+detail+'</tbody></table></div>';
+  $('#view').innerHTML=controls+cards+
+    '<div class="p"><div class="pace-cal-title"><div><h3>Room nights on the books for '+label+', by upload day</h3><small>Each column is a saved capture date. Values show month-to-date room nights on the books and occupancy.</small></div></div>'+
+    '<div class="pace-cal-legend"><span><i class="pace-dot"></i> Upload available</span><span><i class="pace-dot otb"></i> No upload recorded</span><span>Pickup compares consecutive available captures for the same properties.</span></div>'+table+
+    '<p class="note">Latest capture: '+(latest||'not available')+'. Historical values are preserved as uploaded; missing captures are not interpolated.</p></div>';
+  $('#pacePickupExpand')?.addEventListener('click',()=>{S.pacePickupOpen=!S.pacePickupOpen;pace();});
+  $('#view').querySelectorAll('[data-pace-month]').forEach(btn=>btn.addEventListener('click',()=>{S.paceMonthOffset=+btn.dataset.paceMonth;pace();}));
 }
 /* Day grid (bookings received / cancelled): rows = days, columns = hotels. Click a number for the bookings behind it. */
 const sm = (x,k) => x.reduce((s,r)=>s+(+r[k]||0),0);
