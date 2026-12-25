@@ -1485,6 +1485,23 @@ async function load(){
     // These preserve the historical upload dates that are absent from pace_snapshots.
     // For dates/months not represented in ADR history, fall back to Cloudbeds Pace rows.
     // Never rebuild an old snapshot from today's reservations/staging data.
+    // Prefer Cloudbeds daily Pace snapshots over monthly ADR aggregates.
+    // The latter contain one row per month (usually day 01), and must never
+    // mask a detailed daily snapshot for the same property/capture/stay month.
+    const paceDaily = new Map();
+    rawPace.forEach(r=>{
+      const stay=String(r.stay_date||''), snap=String(r.snapshot_date||'').slice(0,10);
+      const property=codeById[String(r.property_id)], year_no=+stay.slice(0,4), month_no=+stay.slice(5,7);
+      if(!property||!snap||!year_no||!month_no)return;
+      const key=[property,snap,year_no,month_no].join('|');
+      const stayDay=+stay.slice(8,10);
+      const item=paceDaily.get(key)||{property,snapshot_date:snap,year_no,month_no,rooms_sold:0,room_revenue:0,row_count:0,first_stay_day:stayDay,last_stay_day:stayDay,source_type:'cloudbeds_daily'};
+      item.rooms_sold+=Number(r.room_nights)||0;
+      item.row_count++;
+      item.first_stay_day=Math.min(item.first_stay_day,stayDay);
+      item.last_stay_day=Math.max(item.last_stay_day,stayDay);
+      paceDaily.set(key,item);
+    });
     const paceMonthly = new Map();
     rawAdrHistory.filter(r=>r.ingestion_source==null).forEach(r=>{
       const stay=String(r.stay_date||''), snap=String(r.snapshot_date||'').slice(0,10);
@@ -1492,7 +1509,7 @@ async function load(){
       if(!property||!snap||!year_no||!month_no)return;
       const key=[property,snap,year_no,month_no].join('|');
       const stayDay=+stay.slice(8,10);
-      const item=paceMonthly.get(key)||{property,snapshot_date:snap,year_no,month_no,rooms_sold:0,room_revenue:0,row_count:0,first_stay_day:stayDay,last_stay_day:stayDay};
+      const item=paceMonthly.get(key)||{property,snapshot_date:snap,year_no,month_no,rooms_sold:0,room_revenue:0,row_count:0,first_stay_day:stayDay,last_stay_day:stayDay,source_type:'adr_monthly'};
       item.rooms_sold+=Number(r.rooms_sold)||0;
       item.room_revenue+=Number(r.room_revenue)||0;
       item.row_count++;
@@ -1500,24 +1517,10 @@ async function load(){
       item.last_stay_day=Math.max(item.last_stay_day,stayDay);
       paceMonthly.set(key,item);
     });
-    const paceFallback = new Map();
-    rawPace.forEach(r=>{
-      const stay=String(r.stay_date||''), snap=String(r.snapshot_date||'').slice(0,10);
-      const property=codeById[String(r.property_id)], year_no=+stay.slice(0,4), month_no=+stay.slice(5,7);
-      if(!property||!snap||!year_no||!month_no)return;
-      const key=[property,snap,year_no,month_no].join('|');
-      const stayDay=+stay.slice(8,10);
-      const item=paceFallback.get(key)||{property,snapshot_date:snap,year_no,month_no,rooms_sold:0,room_revenue:0,row_count:0,first_stay_day:stayDay,last_stay_day:stayDay};
-      item.rooms_sold+=Number(r.room_nights)||0;
-      item.row_count++;
-      item.first_stay_day=Math.min(item.first_stay_day,stayDay);
-      item.last_stay_day=Math.max(item.last_stay_day,stayDay);
-      paceFallback.set(key,item);
-    });
-    paceFallback.forEach((item,key)=>{
-      if(!paceMonthly.has(key))paceMonthly.set(key,item);
-    });
-    S.adrPace = [...paceMonthly.values()].map(r=>({...r,
+    // Daily snapshots win. Monthly ADR is retained only as a fallback where
+    // no daily Pace report exists for that exact property/capture/month.
+    paceMonthly.forEach((item,key)=>{if(!paceDaily.has(key))paceDaily.set(key,item);});
+    S.adrPace = [...paceDaily.values()].map(r=>({...r,
       room_night_capacity:(S.pm[r.property]?.total_rooms||0)*dim(r.year_no,r.month_no)
     }));
     // Keep the Cloudbeds Pace Report rows available as the underlying validation dataset.
@@ -2553,8 +2556,15 @@ function pace(){
     if(!byCapture.has(r.snapshot_date))byCapture.set(r.snapshot_date,new Map());
     // A complete monthly capture must contain one record for every stay date.
     // Partial current-month extracts are not allowed to overwrite a complete prior capture.
-    const completeMonthly=(Number(r.row_count)===1&&Number(r.first_stay_day)===1)||(Number(r.row_count)>=daysInStayMonth&&Number(r.first_stay_day)===1&&Number(r.last_stay_day)===daysInStayMonth);
-    if(completeMonthly)byCapture.get(r.snapshot_date).set(r.property,Number(r.rooms_sold)||0);
+    // Cloudbeds Pace is sparse by design: it returns stay dates with booked
+    // room nights, not explicit zero rows for every calendar date. A daily
+    // snapshot with rows is usable; legacy ADR monthly aggregates still need
+    // their full-month shape check to avoid treating a single monthly total as
+    // a daily capture.
+    const completeCapture=r.source_type==='cloudbeds_daily'
+      ? Number(r.row_count)>0
+      : (Number(r.row_count)>=daysInStayMonth&&Number(r.first_stay_day)===1&&Number(r.last_stay_day)===daysInStayMonth);
+    if(completeCapture)byCapture.get(r.snapshot_date).set(r.property,Number(r.rooms_sold)||0);
   });
   const captures=[...byCapture.keys()].filter(d=>d<=now).sort();
   const latest=captures.at(-1)||null;
