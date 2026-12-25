@@ -2412,12 +2412,12 @@ function dash(){
   if (!S.adr.length) return empty('No data yet. An admin needs to upload the ADR reports.');
   const f=filt(), y=+f.year, cs=selectedCodes(), ms=monthsFor(y,f.month,cs), all=cs;
   const ty=agg(y,ms,cs), ly=agg(y-1,ms,cs), msA=monthsFor(y,f.month,all);
-  const T = {occ:'Occupancy by property',rev:'Room revenue by property',adr:'ADR by property',rvp:'RevPAR by property'};
+  const propertyMetric=S.dashboardPropertyMetric||'rev';
+  const metricLabels={rev:'Room revenue',occ:'Occupancy',adr:'ADR',revpar:'RevPAR',sold:'Room nights'};
   $('#view').innerHTML = filterBar()+`<div class="cards">${kc('Room revenue',ty.rev,ly.rev,php)}${kc('Occupancy',ty.occ,ly.occ,pct,1)}${kc('ADR',ty.adr,ly.adr,php)}${kc('RevPAR',ty.revpar,ly.revpar,php)}${kc('Rooms sold',ty.sold,ly.sold,fmt)}</div>
-  <div class="p pickup-card"><div class="pickup-head"><h3>Booking Activity</h3><div class="pickup-controls"><div class="pickup-tabs"><button type="button" data-pick-view="Revenue" class="on">Booked Value</button><button type="button" data-pick-view="Total">Booking Count</button><button type="button" data-pick-view="By Hotel">By Property</button><button type="button" data-pick-view="By Source">By Source</button></div></div></div><div class="pickup-chart"><canvas id="dailyPickupChart"></canvas></div><div class="pickup-summary" id="dailyPickupSummary"></div><p class="note" id="dailyPickupNote"></p></div>
-  <div class="p"><h3>Room revenue by month</h3><div class="ch"><canvas id="c0"></canvas></div></div>
-  <div class="two">${Object.keys(T).map(k=>`<div class="p"><h3>${T[k]}</h3><div class="ch"><canvas id="c_${k}"></canvas></div></div>`).join('')}</div>
-  <div class="p"><h3>Property performance, ${y}</h3>
+  <div class="p"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><h3 style="margin:0">Room revenue trend</h3><span class="note">${y} vs ${y-1}</span></div><div class="ch" style="height:245px"><canvas id="c0"></canvas></div></div>
+  <div class="p"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px"><h3 style="margin:0">Property comparison</h3><div class="pickup-tabs" id="propertyMetricTabs">${Object.entries(metricLabels).map(([k,v])=>'<button type="button" class="tab '+(propertyMetric===k?'on':'')+'" data-property-metric="'+k+'">'+v+'</button>').join('')}</div></div><div class="ch" style="height:330px"><canvas id="propertyMetricChart"></canvas></div></div>
+  <div class="p"><h3>Property performance · ${y}</h3>
     <div style="overflow-x:auto"><table>
       <thead><tr><th>Property</th><th>Room revenue</th><th>Occupancy</th><th>ADR</th><th>RevPAR</th><th>Rooms sold</th></tr></thead>
       <tbody>${S.props.filter(p=>selectedCodes().includes(p.code)).map(p=>{
@@ -2432,9 +2432,21 @@ function dash(){
   bindDailyPickup();
   const mm = Array.from({length:12},(_,i)=>i+1);
   mk('#c0','bar',MN,[ds(y,mm.map(m=>agg(y,[m],cs).rev||null),C1),ds(y-1,mm.map(m=>agg(y-1,[m],cs).rev||null),C2)],mfmt);
-  const ps = S.props.filter(p=>p.total_rooms>0&&selectedCodes().includes(p.code)), a = ps.map(p=>agg(y,msA,[p.code])), b = ps.map(p=>agg(y-1,msA,[p.code]));
-  const spec = {occ:['occ',v=>Math.round(+v*100)+'%'],rev:['rev',mfmt],adr:['adr',php],rvp:['revpar',php]};
-  for (const k in spec){ const [m,fm]=spec[k]; mk('#c_'+k,'bar',ps.map(p=>p.name),[ds(y,a.map(x=>x[m]),C1),ds(y-1,b.map(x=>x[m]),C2)],fm,true,k==='occ'); }
+  const ps = S.props.filter(p=>p.total_rooms>0&&selectedCodes().includes(p.code));
+  const propertyValues=()=>ps.map(p=>agg(y,monthsFor(y,f.month,[p.code]),[p.code])[propertyMetric]);
+  const propertyFormat=propertyMetric==='occ'?v=>Number.isFinite(v)?Math.round(v*100)+'%': '–':propertyMetric==='rev'||propertyMetric==='adr'||propertyMetric==='revpar'?php:fmt;
+  const drawPropertyMetric=()=>{
+    const metric=S.dashboardPropertyMetric||'rev';
+    const vals=ps.map(p=>agg(y,monthsFor(y,f.month,[p.code]),[p.code])[metric]);
+    const sorted=ps.map((p,i)=>({name:p.name,value:vals[i]})).sort((a,b)=>(Number.isFinite(b.value)?b.value:-Infinity)-(Number.isFinite(a.value)?a.value:-Infinity));
+    const canvas=$('#propertyMetricChart');if(!canvas)return;
+    const prior=charts.find(ch=>ch.canvas===canvas);if(prior){prior.destroy();charts=charts.filter(ch=>ch!==prior);}
+    const fm=metric==='occ'?v=>Math.round(v*100)+'%':metric==='rev'||metric==='adr'||metric==='revpar'?php:fmt;
+    charts.push(new Chart(canvas,{type:'bar',data:{labels:sorted.map(x=>x.name),datasets:[{label:metricLabels[metric],data:sorted.map(x=>Number.isFinite(x.value)?x.value:null),backgroundColor:'#176B63',borderRadius:5,maxBarThickness:24}]},options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>fm(c.parsed.x)}}},scales:{x:{beginAtZero:true,grid:{color:'#EEF1EF'},ticks:{font:{size:10},callback:v=>metric==='occ'?Math.round(v*100)+'%':metric==='rev'?mfmt(v):fm(v)}},y:{grid:{display:false},ticks:{font:{size:11}}}}}}));
+  };
+  drawPropertyMetric();
+  document.querySelectorAll('[data-property-metric]').forEach(btn=>btn.onclick=()=>{S.dashboardPropertyMetric=btn.dataset.propertyMetric;dash();});
+
 }
 
 /* Daily Pickup: reservations by booking date and cancellations by cancellation date */
