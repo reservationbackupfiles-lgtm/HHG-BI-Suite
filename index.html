@@ -2529,9 +2529,8 @@ function pace(){
     const byDate=new Map(rows.map(r=>[r.snapshot_date,r]));
     const currentRow=rows.at(-1)||null;
     const changes=new Map();
-    rows.forEach(r=>{
-      const d=new Date(r.snapshot_date+'T00:00:00Z');d.setUTCDate(d.getUTCDate()-1);
-      const prev=d.toISOString().slice(0,10),prior=byDate.get(prev);
+    rows.forEach((r,i)=>{
+      const prior=i>0?rows[i-1]:null;
       changes.set(r.snapshot_date,prior?r.rooms_sold-prior.rooms_sold:null);
     });
     const available=(+p.total_rooms||0)*days;
@@ -2541,7 +2540,9 @@ function pace(){
   const missing=props.filter(p=>!byProp.get(p.code).rows.some(r=>r.snapshot_date===latestCapture)).length;
   const latestTotal=props.reduce((n,p)=>n+(byProp.get(p.code).current?.rooms_sold||0),0);
   const capacity=props.reduce((n,p)=>n+byProp.get(p.code).available,0);
-  const previousCaptureDate=latestCapture?(()=>{const d=new Date(latestCapture+'T00:00:00Z');d.setUTCDate(d.getUTCDate()-1);return d.toISOString().slice(0,10)})():null;
+  // Compare the latest capture with the previous actual capture date, not yesterday.
+  // This preserves valid pickup comparisons when a scheduled upload is delayed or missed.
+  const previousCaptureDate=allSnapshotDates.length>1?allSnapshotDates[allSnapshotDates.length-2]:null;
   const comparable=props.filter(p=>byProp.get(p.code).byDate.has(latestCapture)&&byProp.get(p.code).byDate.has(previousCaptureDate));
   const added=comparable.reduce((n,p)=>{const x=byProp.get(p.code);return n+x.byDate.get(latestCapture).rooms_sold-x.byDate.get(previousCaptureDate).rooms_sold;},0);
   const prior=comparable.reduce((n,p)=>n+byProp.get(p.code).byDate.get(previousCaptureDate).rooms_sold,0);
@@ -2589,7 +2590,7 @@ function pace(){
     kpiHelp('Room nights on the books',monthRows.length?fmt(latestTotal):'–','Latest Cloudbeds capture: '+latestText+'<br><strong>Reads:</strong> Sum of Accommodations Booked (room nights) in the latest Cloudbeds Accommodation Booked capture for the selected stay month and properties.')+
     kpiHelp('Occupancy for the month',monthRows.length?pct(capacity?latestTotal/capacity:NaN):'–','<strong>Formula:</strong> Latest booked room nights ÷ total room-night capacity × 100.<br><strong>Reads:</strong> Room nights on the books and property inventory × days in the selected stay month.')+
     kpiHelp('Daily net pickup vs previous day',comparable.length?sign(added)+fmt(Math.abs(added)):'–',(comparable.length?fmt(prior)+' before (comparable properties)':'Need at least two snapshots')+'<br><strong>Reads:</strong> Difference between the latest and previous available ADR snapshots, comparing properties with both uploads.')+
-    (S.role==='admin'?kpiHelp('Missing uploads',String(missing),(missing?'Properties without the latest snapshot: '+props.filter(p=>!byProp.get(p.code).rows.some(r=>r.snapshot_date===latestUpload)).map(p=>p.code).join(', '):'All selected properties have a snapshot')+'<br><strong>Reads:</strong> ADR snapshot availability for each selected property.'):'')+'</div>'+
+    (S.role==='admin'?kpiHelp('Missing uploads',String(missing),(missing?'Properties without the latest snapshot: '+props.filter(p=>!byProp.get(p.code).rows.some(r=>r.snapshot_date===latestCapture)).map(p=>p.code).join(', '):'All selected properties have a snapshot')+'<br><strong>Reads:</strong> ADR snapshot availability for each selected property.'):'')+'</div>'+
     '<div class="p"><h3>Room nights on the books for '+reportMonthLabel(stay)+', by Cloudbeds capture date</h3>'+
     (monthRows.length?'<div class="daygrid-scroll"><table class="dm">'+head+'<tbody>'+body+'</tbody></table></div>'+
     '<p class="note">Pace is based on the complete Cloudbeds room-night position captured in each daily snapshot. Columns show each snapshot date in the current calendar month. The selected stay month controls the Accommodations Booked figures shown in those columns (including 2027 stay months). Past dates without a report are marked no upload; future upload dates remain blank. Each column is a snapshot date; values show the sum of all booked room nights across every stay date in the selected month and the percentage of monthly room-night capacity. The bottom row shows the net increase or decrease since the previous available upload. Green = increase; red = decrease. A blank/no upload means no Cloudbeds Pace snapshot was recorded for that property and date.</p>':
