@@ -56,7 +56,7 @@ check('Pace month selector is anchored to current month', () => {
   const end = html.indexOf('/* Day grid (bookings received', start);
   if (start < 0 || end < 0) throw new Error('Pace function not found');
   const pace = html.slice(start, end);
-  for (const token of ['const current=today().slice(0,7)', 'monthAt(i)', 'This month', 'Next month', 'uploadMonthDays']) {
+  for (const token of ["const now=today(),captureMonth=now.slice(0,7)", 'paceMonthOffset', 'This month', 'Next month', 'captureDays', 'Added since last upload', 'completeMonthly']) {
     if (!pace.includes(token)) throw new Error('Pace missing '+token);
   }
 });
