@@ -1434,10 +1434,11 @@ function sourceCategory(value){
 }
 async function load(){
   try{
-    const [rawProps, rawAdr, rawRes, rawPace, rawAdrHistory, rawCancellations] = await Promise.all([
+    const [rawProps, rawAdr, rawRes, rawPace, rawAdrHistory, rawCancellations, rawCloudbedsPace] = await Promise.all([
       fetchAll('properties'), fetchAll('adr_daily'), fetchAll('reservations'), fetchAll('pace_snapshots'),
       fetchAll('adr_history').catch(e => { console.warn('ADR history unavailable; using existing Pace snapshots.', e); return []; }),
-      fetchAll('cancellations').catch(e => { console.warn('Cancellation data unavailable for Daily Pickup.', e); return []; })
+      fetchAll('cancellations').catch(e => { console.warn('Cancellation data unavailable for Daily Pickup.', e); return []; }),
+      fetchAll('cloudbeds_insights_catalog',q=>q.eq('resource_type','stock_report_data').eq('resource_key','96')).catch(e=>{console.warn('Cloudbeds Pace Report 96 unavailable.',e);return [];})
     ]);
     const codeByName = {'H Hotel':'HHO','J Boutique Hotel':'JBH','Nacpan Beach Glamping':'HNBG','Nacpan Beach Resort':'HNBR','Nacpan Beach Villas':'HNBV','Piece Lio':'HPCL','S Resort':'HSR','Z Garden Hotel':'HZG','Villa V':'HVV'};
     // HHG room inventory confirmed by user (11 Nov 2026). This is the
@@ -1478,6 +1479,8 @@ async function load(){
       room_revenue_total: +(r.room_revenue_total ?? r.original_room_revenue_total ?? r.grand_total ?? r.original_grand_total ?? 0) || 0,
       room_nights: +(r.room_nights || 0)
     })).filter(r => r.property && r.cancellation_date);
+    // Cloudbeds Report 96 is the display source for Pace. Keep its native This Year / Last Year comparisons.
+    S.cloudbedsPace = rawCloudbedsPace.filter(r=>r.success&&r.http_status===200&&r.payload?.records).map(r=>({property:codeById[String(r.hhg_property_id)],payload:r.payload,checked_at:r.last_checked_at})).filter(r=>r.property);
     // Pace history: use the dated ADR "Accommodations Booked" snapshots first.
     // These preserve the historical upload dates that are absent from pace_snapshots.
     // For dates/months not represented in ADR history, fall back to Cloudbeds Pace rows.
@@ -2527,129 +2530,61 @@ function compare(){
 /* Pace: daily ADR Accommodations Booked snapshots by stay month. */
 function pace(){
   $('#ttl').textContent='Pace';
-  const current=today().slice(0,7),selected=selectedCodes();
-  const props=S.props.filter(p=>selected.includes(p.code));
-  // Always return the Pace selector to the new current month after calendar-month rollover.
-  if(S.paceAnchorMonth!==current){
-    S.paceAnchorMonth=current;
-    S.paceOffset=0;
-  }
-  const offset=Number.isInteger(+S.paceOffset)&&+S.paceOffset>=0&&+S.paceOffset<=4?+S.paceOffset:0;
-  S.paceOffset=offset;
-  const monthAt=n=>{const a=current.split('-').map(Number),d=new Date(Date.UTC(a[0],a[1]-1+n,1));return d.getUTCFullYear()+'-'+pad(d.getUTCMonth()+1);};
-  const stay=monthAt(offset),parts=stay.split('-').map(Number),sy=parts[0],sm=parts[1],days=dim(sy,sm);
-  const periods=Array.from({length:5},(_,i)=>{
-    const m=monthAt(i),mp=m.split('-').map(Number);
-    const label=i===0?'This month':i===1?'Next month':'In '+i+' months';
-    const monthLabel=MN[mp[1]-1]+' '+mp[0];
-    return '<button type="button" class="tab '+(i===offset?'on':'')+'" data-pace-offset="'+i+'" aria-pressed="'+(i===offset)+'">'+label+' · '+monthLabel+'</button>';
-  }).join('');
-  const controls='<div class="bar pace-toolbar">'+sharedPropertyFilter()+'<div class="pace-periods" role="group" aria-label="Pace stay month">'+periods+'</div></div>';
-  // Snapshot visibility is scoped to the selected stay month: Dec 2026 starts Dec 22; Jan 2027 onward starts on day 1.
-  const paceVisibleFrom=(sy===2026&&sm===12)?'2026-12-22':`${sy}-${pad(sm)}-01`;
-  const monthRows=S.adrPace.filter(r=>selected.includes(r.property)&&r.year_no===sy&&r.month_no===sm&&r.snapshot_date>=paceVisibleFrom);
-  const allSnapshotDates=[...new Set(monthRows.map(r=>r.snapshot_date))].sort();
-  const todayDate=today(),todayParts=todayDate.split('-').map(Number);
-  const firstOfMonth=todayDate.slice(0,8)+'01';
-  const twoWeeksAgo=new Date(Date.UTC(todayParts[0],todayParts[1]-1,todayParts[2]-13)).toISOString().slice(0,10);
-  const uploadMonthParts=todayDate.split('-').map(Number);
-  const uploadMonthDays=dim(uploadMonthParts[0],uploadMonthParts[1]);
-  // Show every actual historical capture date available for the selected stay month.
-  // Do not limit columns to the current calendar month; that hid past uploads.
-  const snapshots=allSnapshotDates;
+  const selected=selectedCodes(),props=S.props.filter(p=>selected.includes(p.code));
+  const currentYear=+today().slice(0,4);
+  const year=Number.isInteger(+S.paceReportYear)?+S.paceReportYear:currentYear;
+  S.paceReportYear=year;
+  const month=Number.isInteger(+S.paceReportMonth)&&+S.paceReportMonth>=1&&+S.paceReportMonth<=12?+S.paceReportMonth:+today().slice(5,7);
+  S.paceReportMonth=month;
+  const reportYear=year===currentYear?'This Year':year===currentYear-1?'Last Year':null;
+  const compareYear=year===currentYear?'Last Year':year===currentYear-1?'This Year':null;
+  const reportByProperty=new Map(S.cloudbedsPace.map(r=>[r.property,r]));
+  const dayCount=dim(year,month),monthKey=pad(month);
+  const monthOptions=Array.from({length:12},(_,i)=>'<option value="'+(i+1)+'" '+(month===i+1?'selected':'')+'>'+MN[i]+'</option>').join('');
+  const yearOptions=[currentYear,currentYear-1].map(y=>'<option value="'+y+'" '+(year===y?'selected':'')+'>'+y+'</option>').join('');
+  const controls='<div class="bar pace-toolbar">'+sharedPropertyFilter()+'<div style="display:flex;gap:8px;align-items:center"><select id="paceReportMonth" aria-label="Stay month">'+monthOptions+'</select><select id="paceReportYear" aria-label="Report year">'+yearOptions+'</select></div></div>';
   const fmt=n=>Math.round(Number(n||0)).toLocaleString('en-PH');
-  const pct=n=>Number.isFinite(n)?Math.round(n*100)+'%':'–';
-  const sign=n=>n>0?'+':n<0?'−':'';
-  const dateLabel=d=>new Date(d+'T00:00:00').toLocaleDateString('en-PH',{month:'short',day:'numeric'});
-  const byProp=new Map();
-  props.forEach(p=>{
-    const rows=monthRows.filter(r=>r.property===p.code).sort((a,b)=>a.snapshot_date.localeCompare(b.snapshot_date));
-    const byDate=new Map(rows.map(r=>[r.snapshot_date,r]));
-    const currentRow=rows.at(-1)||null;
-    const changes=new Map();
-    rows.forEach((r,i)=>{
-      const prior=i>0?rows[i-1]:null;
-      changes.set(r.snapshot_date,prior?r.rooms_sold-prior.rooms_sold:null);
-    });
-    const available=(+p.total_rooms||0)*days;
-    byProp.set(p.code,{rows,byDate,current:currentRow,changes,available});
-  });
-  const latestCapture=allSnapshotDates.at(-1)||null;
-  const missing=props.filter(p=>!byProp.get(p.code).rows.some(r=>r.snapshot_date===latestCapture)).length;
-  const latestTotal=props.reduce((n,p)=>n+(byProp.get(p.code).current?.rooms_sold||0),0);
-  const capacity=props.reduce((n,p)=>n+byProp.get(p.code).available,0);
-  // Compare the latest capture with the previous actual capture date, not yesterday.
-  // This preserves valid pickup comparisons when a scheduled upload is delayed or missed.
-  const previousCaptureDate=allSnapshotDates.length>1?allSnapshotDates[allSnapshotDates.length-2]:null;
-  const comparable=props.filter(p=>byProp.get(p.code).byDate.has(latestCapture)&&byProp.get(p.code).byDate.has(previousCaptureDate));
-  const added=comparable.reduce((n,p)=>{const x=byProp.get(p.code);return n+x.byDate.get(latestCapture).rooms_sold-x.byDate.get(previousCaptureDate).rooms_sold;},0);
-  const prior=comparable.reduce((n,p)=>n+byProp.get(p.code).byDate.get(previousCaptureDate).rooms_sold,0);
-  const head='<thead><tr><th class="f">Hotel</th>'+snapshots.map(d=>'<th>'+dateLabel(d)+'<br>'+new Date(d+'T00:00:00').toLocaleDateString('en-PH',{weekday:'short'}).toUpperCase()+'</th>').join('')+'</tr></thead>';
-  let body=props.map(p=>{
-    const x=byProp.get(p.code);
-    const cells=snapshots.map(d=>{
-      const r=x.byDate.get(d);
-      if(!r)return d>todayDate?'<td class="future"></td>':'<td class="no"><small class="mu">no Cloudbeds data</small></td>';
-      return '<td><b>'+fmt(r.rooms_sold)+'</b><small>'+pct(x.available?r.rooms_sold/x.available:NaN)+'</small></td>';
+  const php=n=>'₱'+Number(n||0).toLocaleString('en-PH',{minimumFractionDigits:0,maximumFractionDigits:0});
+  const pct=n=>Number.isFinite(n)?Math.round(n)+'%':'–';
+  const dates=Array.from({length:dayCount},(_,i)=>monthKey+'-'+pad(i+1));
+  const val=(record,period,key,metric)=>{const x=record?.[period]?.[key];const v=x?.[metric];return typeof v==='number'?v:null;};
+  const dailyTotal=dates.map(d=>props.reduce((sum,p)=>{const rec=reportByProperty.get(p.code)?.payload?.records?.[d.slice(5)];return sum+(val(rec,reportYear,'rooms_sold','sum')||0);},0));
+  const monthlyRooms=dailyTotal.reduce((a,b)=>a+b,0);
+  const capacity=props.reduce((a,p)=>a+(+p.total_rooms||0)*dayCount,0);
+  const monthlyOcc=capacity?monthlyRooms/capacity*100:NaN;
+  const lastChecked=props.map(p=>reportByProperty.get(p.code)?.checked_at).filter(Boolean).sort().at(-1);
+  const availableProps=props.filter(p=>reportByProperty.has(p.code)).length;
+  const headers='<thead><tr><th class="f">Property</th>'+dates.map(d=>'<th>'+String(+d.slice(8))+'<br>'+new Date(d+'T00:00:00').toLocaleDateString('en-PH',{weekday:'short'}).toUpperCase()+'</th>').join('')+'<th>Total</th></tr></thead>';
+  const rows=props.map(p=>{
+    const source=reportByProperty.get(p.code),record=source?.payload?.records||{};
+    const cells=dates.map(d=>{
+      const r=record[d.slice(5)],v=val(r,reportYear,'rooms_sold','sum');
+      const prev=val(r,compareYear,'rooms_sold','sum');
+      if(v===null)return '<td class="no"><small class="mu">–</small></td>';
+      return '<td><b>'+fmt(v)+'</b>'+(prev===null?'':'<small class="mu">LY '+fmt(prev)+'</small>')+'</td>';
     }).join('');
-    return '<tr><td class="f"><b>'+p.name+'</b><small>'+fmt(p.total_rooms)+' rooms · '+fmt(x.available)+' room nights</small></td>'+cells+'</tr>';
+    const total=dates.reduce((n,d)=>n+(val(record[d.slice(5)],reportYear,'rooms_sold','sum')||0),0);
+    return '<tr><td class="f"><b>'+p.name+'</b><small>'+fmt(p.total_rooms)+' rooms</small></td>'+cells+'<td><b>'+fmt(total)+'</b></td></tr>';
   }).join('');
-  const totals=snapshots.map(d=>{
-    const uploaded=props.filter(p=>byProp.get(p.code).byDate.has(d));
-    if(d>todayDate)return '<td class="future"></td>';
-    if(!uploaded.length)return '<td class="no"><small class="mu">no upload</small></td>';
-    const available=uploaded.reduce((n,p)=>n+byProp.get(p.code).available,0);
-    const total=uploaded.reduce((n,p)=>n+byProp.get(p.code).byDate.get(d).rooms_sold,0);
-    return '<td><b>'+fmt(total)+'</b><small>'+pct(available?total/available:NaN)+'</small></td>';
+  const totalCells=dates.map(d=>{
+    const vals=props.map(p=>val(reportByProperty.get(p.code)?.payload?.records?.[d.slice(5)],reportYear,'rooms_sold','sum'));
+    return vals.some(v=>v===null)?'<td class="no"><small class="mu">incomplete</small></td>':'<td><b>'+fmt(vals.reduce((a,b)=>a+b,0))+'</b></td>';
   }).join('');
-  body+='<tr class="tr"><td class="f"><b>All hotels</b><small>'+fmt(capacity)+' room nights</small></td>'+totals+'</tr>';
-  const pickupCells=snapshots.map((d,i)=>{
-    const values=props.map(p=>byProp.get(p.code).changes.get(d));
-    if(i===0||!values.length||values.some(v=>v===undefined||v===null))return '<td><b class="mu">–</b><small>incomplete</small></td>';
-    const v=values.reduce((x,y)=>x+y,0),priorTotal=props.reduce((n,p)=>{const x=byProp.get(p.code),idx=x.rows.findIndex(r=>r.snapshot_date===d);return n+(idx>0?x.rows[idx-1].rooms_sold:0);},0);
-    const cls=v>0?'up':v<0?'dn':'mu';
-    return '<td><b class="'+cls+'">'+sign(v)+fmt(Math.abs(v))+'</b><small>'+sign(v)+pct(priorTotal?Math.abs(v)/priorTotal:NaN)+'</small></td>';
-  }).join('');
-  const propertyPickupRows=props.map(p=>{
-    const x=byProp.get(p.code);
-    const cells=snapshots.map((d,i)=>{
-      const v=x.changes.get(d);
-      if(i===0||v===undefined||v===null)return '<td><small class="mu">–</small></td>';
-      const cls=v>0?'up':v<0?'dn':'mu';
-      return '<td><b class="'+cls+'">'+sign(v)+fmt(Math.abs(v))+'</b></td>';
-    }).join('');
-    return '<tr class="pickup-property-row"><td class="f"><b>'+p.name+'</b></td>'+cells+'</tr>';
-  }).join('');
-  body+='<tr class="pickup-row"><td class="f"><button type="button" class="pickup-expand" aria-expanded="false" id="pacePickupToggle"><span class="pickup-chevron">▸</span><span><b>Daily net pickup</b><small>Change since previous Cloudbeds capture</small></span></button></td>'+pickupCells+'</tr>';
-  body+='<tr class="pickup-detail-row" id="pacePickupDetails" hidden><td colspan="'+(snapshots.length+1)+'"><table class="dm pickup-detail-table"><tbody>'+propertyPickupRows+'</tbody></table></td></tr>';
-  const latestText=latestCapture||'No Cloudbeds capture';
+  const table='<div class="daygrid-scroll"><table class="dm">'+headers+'<tbody>'+rows+'<tr class="tr"><td class="f"><b>All properties</b></td>'+totalCells+'<td><b>'+fmt(monthlyRooms)+'</b></td></tr></tbody></table></div>';
   $('#view').innerHTML=controls+
     '<div class="cards">'+
-    kpiHelp('Room nights on the books',monthRows.length?fmt(latestTotal):'–','Latest Cloudbeds capture: '+latestText+'<br><strong>Reads:</strong> Sum of Accommodations Booked (room nights) in the latest Cloudbeds Accommodation Booked capture for the selected stay month and properties.')+
-    kpiHelp('Occupancy for the month',monthRows.length?pct(capacity?latestTotal/capacity:NaN):'–','<strong>Formula:</strong> Latest booked room nights ÷ total room-night capacity × 100.<br><strong>Reads:</strong> Room nights on the books and property inventory × days in the selected stay month.')+
-    kpiHelp('Daily net pickup vs previous day',comparable.length?sign(added)+fmt(Math.abs(added)):'–',(comparable.length?fmt(prior)+' before (comparable properties)':'Need at least two snapshots')+'<br><strong>Reads:</strong> Difference between the latest and previous available ADR snapshots, comparing properties with both uploads.')+
-    (S.role==='admin'?kpiHelp('Missing uploads',String(missing),(missing?'Properties without the latest snapshot: '+props.filter(p=>!byProp.get(p.code).rows.some(r=>r.snapshot_date===latestCapture)).map(p=>p.code).join(', '):'All selected properties have a snapshot')+'<br><strong>Reads:</strong> ADR snapshot availability for each selected property.'):'')+'</div>'+
-    '<div class="p"><h3>Daily net pickup</h3><div class="ch" style="height:190px"><canvas id="pacePickupChart"></canvas></div><p class="note">Net change in room nights on the books between consecutive Cloudbeds captures. Shown only when every selected property has both consecutive captures. Positive = added; negative = removed.</p></div>'+ '<div class="p"><h3>Room nights on the books for '+reportMonthLabel(stay)+', by Cloudbeds capture date</h3>'+
-    (monthRows.length?'<div class="daygrid-scroll"><table class="dm">'+head+'<tbody>'+body+'</tbody></table></div>'+
-    '<p class="note">Pace is based on the complete Cloudbeds room-night position captured in each daily snapshot. Columns show each snapshot date in the current calendar month. The selected stay month controls the Accommodations Booked figures shown in those columns (including 2027 stay months). Past dates without a report are marked no upload; future upload dates remain blank. Each column is a snapshot date; values show the sum of all booked room nights across every stay date in the selected month and the percentage of monthly room-night capacity. The bottom row shows the net increase or decrease since the previous available upload. Green = increase; red = decrease. A blank/no upload means no Cloudbeds Pace snapshot was recorded for that property and date.</p>':
-    '<p class="note">No Cloudbeds Pace snapshots are available for '+reportMonthLabel(stay)+'. The scheduled Cloudbeds sync captures the latest Accommodation Booked position automatically.</p>')+'</div>';
-  const pickupCanvas=$('#pacePickupChart');
-  if(pickupCanvas){
-    const pickupData=snapshots.map((d,i)=>{
-      if(i===0)return null;
-      const vals=props.map(p=>byProp.get(p.code).changes.get(d));
-      return vals.length&&vals.every(v=>v!==undefined&&v!==null)?vals.reduce((sum,v)=>sum+v,0):null;
-    });
-    charts.push(new Chart(pickupCanvas,{type:'bar',data:{labels:snapshots.map(dateLabel),datasets:[{label:'Net room-night pickup',data:pickupData,backgroundColor:pickupData.map(v=>v===null?'#D8DEDA':v>=0?'#176B63':'#B85C54'),borderRadius:4,maxBarThickness:28}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>c.parsed.y===null?'No comparable capture':(c.parsed.y>0?'+':'')+fmt(c.parsed.y)+' room nights'}}},scales:{x:{grid:{display:false},ticks:{font:{size:10}}},y:{grid:{color:'#EEF1EF'},ticks:{font:{size:10},callback:v=>(v>0?'+':'')+fmt(v)}}}}}));
-  }
-  const pickupToggle=$('#pacePickupToggle'),pickupDetails=$('#pacePickupDetails');
-  if(pickupToggle&&pickupDetails)pickupToggle.onclick=()=>{
-    const open=pickupDetails.hidden;
-    pickupDetails.hidden=!open;
-    pickupToggle.setAttribute('aria-expanded',String(open));
-    pickupToggle.querySelector('.pickup-chevron').textContent=open?'▾':'▸';
-  };
-  document.querySelectorAll('[data-pace-offset]').forEach(b=>b.onclick=()=>{S.paceOffset=+b.dataset.paceOffset;pace();});
+    kpiHelp('Room nights on the books',availableProps?fmt(monthlyRooms):'–','Cloudbeds Report 96 · '+reportYear+' · sum of daily rooms_sold for '+MN[month-1]+' '+year)+
+    kpiHelp('Occupancy for the month',availableProps?pct(monthlyOcc):'–','Calculated from Report 96 room nights ÷ property room inventory × days in month.')+
+    kpiHelp('Properties reporting',availableProps+' / '+props.length,'Successful Cloudbeds Report 96 data records for the selected properties.')+
+    kpiHelp('Report last retrieved',lastChecked?new Date(lastChecked).toLocaleString('en-PH',{timeZone:'Asia/Manila'}):'Not available','Latest retrieval timestamp among selected property reports.')+'</div>'+
+    '<div class="p"><h3>Cloudbeds Pace Report 96 · '+MN[month-1]+' '+year+'</h3>'+
+    (reportYear?table:'<p class="note">Report 96 currently provides This Year ('+currentYear+') and Last Year ('+(currentYear-1)+') only. It does not contain '+year+' data.</p>')+
+    '<p class="note">Source: Cloudbeds Data Insights · Stock Report 96. Daily figures are shown exactly from the report comparison. LY values appear beneath the current-year figures. This report excludes cancelled and no-show reservations and is not a point-in-time snapshot.</p></div>'+
+    '<div class="p"><h3>Daily room nights · '+MN[month-1]+'</h3><div class="ch" style="height:230px"><canvas id="cloudbedsPaceDaily"></canvas></div></div>';
+  const canvas=$('#cloudbedsPaceDaily');
+  if(canvas&&reportYear)charts.push(new Chart(canvas,{type:'bar',data:{labels:dates.map(d=>String(+d.slice(8))),datasets:[{label:reportYear,data:dailyTotal,backgroundColor:'#176B63',borderRadius:3,maxBarThickness:22},{label:compareYear,data:dates.map(d=>props.reduce((sum,p)=>sum+(val(reportByProperty.get(p.code)?.payload?.records?.[d.slice(5)],compareYear,'rooms_sold','sum')||0),0)),backgroundColor:'#D5B46B',borderRadius:3,maxBarThickness:22}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom'}},scales:{x:{grid:{display:false}},y:{beginAtZero:true,grid:{color:'#EEF1EF'}}}}}));
+  $('#paceReportMonth').onchange=e=>{S.paceReportMonth=+e.target.value;pace();};
+  $('#paceReportYear').onchange=e=>{S.paceReportYear=+e.target.value;pace();};
 }
 /* Day grid (bookings received / cancelled): rows = days, columns = hotels. Click a number for the bookings behind it. */
 const sm = (x,k) => x.reduce((s,r)=>s+(+r[k]||0),0);
