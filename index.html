@@ -1025,14 +1025,14 @@ html[data-theme="dark"] .status-ok,html[data-theme="dark"] .up{color:var(--up)}
 <aside>
   <div class="brand">HHG <b>BI SUITE</b></div>
 
-  <button class="nav" data-v="dash"><span class="nav-mark">▦</span>Dashboard</button>
+  <button class="nav" data-v="dash"><span class="nav-mark">▦</span>Overview</button>
   <button class="nav" data-v="compare"><span class="nav-mark">⇄</span>Compare</button>
-  <button class="nav" data-v="pace"><span class="nav-mark">⌁</span>Pace</button>
-  <button class="nav" data-v="res"><span class="nav-mark">▤</span>Reservations</button>
-  <button class="nav" data-v="cancel"><span class="nav-mark">↘</span>Cancellations</button>
+  <button class="nav" data-v="pace"><span class="nav-mark">⌁</span>Booking Pace</button>
+  <button class="nav" data-v="res" hidden><span class="nav-mark">▤</span>Reservations</button>
+  <button class="nav" data-v="cancel" hidden><span class="nav-mark">↘</span>Cancellations</button>
   <button class="nav" data-v="rates" id="navRates" hidden><span class="nav-mark">₱</span>Rate Management</button>
-  <button class="nav" data-v="recon" id="navRecon" hidden><span class="nav-mark">◫</span>Revenue Monitoring</button>
-  <div class="nav-group" id="reportsNavGroup">
+  <button class="nav" data-v="recon" id="navRecon"><span class="nav-mark">◫</span>Revenue</button>
+  <div class="nav-group" id="reportsNavGroup" hidden>
     <button class="nav nav-group-toggle" type="button" id="reportsNavToggle" aria-expanded="true" aria-controls="reportsSubnav">
       <span class="nav-mark">▧</span><span class="nav-group-label">Reports</span><span class="nav-chevron" aria-hidden="true"></span>
     </button>
@@ -1372,8 +1372,9 @@ async function start(user){
   $('#me').textContent = accountLabel + ' (' + S.role + ')';
   // Admin-only account tools live in the account settings menu, not the main sidebar.
   $('#navAdmin').hidden = $('#navUsers').hidden = true;
-  // Viewers may access Rate Management and Revenue Monitoring in read-only mode.
-  $('#navRates').hidden = $('#navRecon').hidden = false;
+  // Revenue is available to authorized dashboard users; Rate Management remains out of the main workflow.
+  $('#navRates').hidden = true;
+  $('#navRecon').hidden = false;
   $('#navApi').hidden = S.role !== 'admin';
   document.querySelectorAll('.admin-only-menu').forEach(el=>el.hidden=S.role!=='admin');
 
