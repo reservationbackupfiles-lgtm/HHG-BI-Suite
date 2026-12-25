@@ -1028,7 +1028,7 @@ html[data-theme="dark"] .status-ok,html[data-theme="dark"] .up{color:var(--up)}
   <button class="nav" data-v="dash"><span class="nav-mark">▦</span>Overview</button>
   <button class="nav" data-v="compare"><span class="nav-mark">⇄</span>Compare</button>
   <button class="nav" data-v="pace"><span class="nav-mark">⌁</span>Booking Pace</button>
-  <button class="nav" data-v="res" hidden><span class="nav-mark">▤</span>Reservations</button>
+  <button class="nav" data-v="res"><span class="nav-mark">▤</span>Reservation Monitor</button>
   <button class="nav" data-v="cancel" hidden><span class="nav-mark">↘</span>Cancellations</button>
   <button class="nav" data-v="rates" id="navRates" hidden><span class="nav-mark">₱</span>Rate Management</button>
   <button class="nav" data-v="recon" id="navRecon"><span class="nav-mark">◫</span>Revenue</button>
@@ -2863,40 +2863,85 @@ function popHTML(){
 const chip = (k,l) => { const r=S.rg[k]; return `<div class="chipw"><div class="pill${r?' act':''}"><button class="cb" data-a="tg:${k}" aria-haspopup="dialog">${l}: <b>${rtext(r)}</b></button>${r?`<button class="cb" aria-label="Clear ${l}" data-a="cl:${k}">×</button>`:''}</div>${S.pk.open===k?popHTML():''}</div>`; };
 const spill = (id,l,a,v) => `<div class="pill">${l}<select id="${id}" aria-label="${l}">${opts(a,v)}</select></div>`;
 function res(){
-  $('#ttl').textContent = 'Reservations';
-  const f=S.f; f.st??='ALL'; f.sr??='ALL';
-  const inR = (v,r) => !r || (v && v>=r.s && v<=r.e), g = S.rg;
-  const bookingMonth=S.resBookingMonth||today().slice(0,7);
-  const rs = S.res.filter(r => selectedCodes().includes(r.property) && (bookingMonth==='ALL'||String(r.booking_date||'').slice(0,7)===bookingMonth) && inR(r.booking_date,g.book) && inR(r.check_in,g.cin) && inR(r.check_out,g.cout) && (f.st==='ALL'||r.status===f.st) && (f.sr==='ALL'||r.source_category===f.sr));
-  const Cn = r => r.status==='Cancelled', sum = (a,k) => a.reduce((s,r)=>s+(+r[k]||0),0);
-  const st = a => { const c=a.filter(Cn); return {n:a.length,c:c.length,nt:sum(a,'room_nights'),cn:sum(c,'room_nights'),rev:sum(a.filter(r=>!Cn(r)),'grand_total'),lost:sum(c,'suggested_deposit')}; };
-  const line = (l,s) => [l,fmt(s.n),fmt(s.c),pct(s.n?s.c/s.n:NaN),fmt(s.nt),fmt(s.cn),php(s.rev),php(s.lost)];
-  const grp = k => { const m={}; rs.forEach(r=>(m[k(r)]??=[]).push(r)); return Object.entries(m).sort((a,b)=>a[0]<b[0]?-1:1); };
-  const T = st(rs), H = ['','Bookings','Cancelled','Cancel rate','Room nights','Cancelled nights','Booked revenue','Value lost'];
-  const hd = l => H.map((x,i)=>i?x:l);
-  const parts = [bookingMonth==='ALL'?'all booking months':'booking month '+reportMonthLabel(bookingMonth)]; if(g.book)parts.push('booking date range '+rtext(g.book)); if (g.cin) parts.push('check-in '+rtext(g.cin)); if (g.cout) parts.push('check-out '+rtext(g.cout));
-  const stats = [...new Set(S.res.map(r=>r.status).filter(Boolean))], srcs = [...new Set(S.res.map(r=>r.source_category).filter(Boolean))];
-  const byP = S.props.map(p => [p.name, st(rs.filter(r=>r.property===p.code))]).filter(x=>x[1].n);
-  const ota = rs.filter(r=>r.source_category==='OTA').length;
-  const bookingMonths=[...new Set([today().slice(0,7),...S.res.map(r=>String(r.booking_date||'').slice(0,7)).filter(x=>/^\d{4}-\d{2}$/.test(x))])].sort().reverse();
-  const bookingOptions=[['ALL','All months'],...bookingMonths.map(m=>[m,reportMonthLabel(m)])];
-  $('#view').innerHTML = `<div class="bar">${sharedPropertyFilter()}<div class="pill">Booking Month <select id="resBookingMonth" aria-label="Booking month">${opts(bookingOptions,bookingMonth)}</select></div>${chip('book','Booking date')}${chip('cin','Check-in date')}${chip('cout','Check-out date')}${spill('st','Status',[['ALL','All'],...stats.map(x=>[x,x])],f.st)}${spill('sr','Source',[['ALL','All'],...srcs.map(x=>[x,x])],f.sr)}<button class="rst" data-a="rs">Reset filters</button></div>
-  <p class="note" style="margin:-6px 0 16px">Showing ${fmt(rs.length)} reservations: ${parts.join(' · ')}. Every number on this page follows these filters.</p>
-  <div class="cards">
-  ${kpiHelp('Bookings',fmt(T.n),'<strong>Reads:</strong> Reservation records matching the selected property, booking month, booking date, check-in, check-out, status and source filters. Each record counts as one booking.','in the selected filters')}
-  ${kpiHelp('Cancelled',fmt(T.c),'<strong>Reads:</strong> Matching reservation records whose status is Cancelled. <strong>Rate:</strong> Cancelled bookings ÷ all matching bookings × 100.',pct(T.n?T.c/T.n:NaN)+' of bookings')}
-  ${kpiHelp('Room nights',fmt(T.nt),'<strong>Reads:</strong> Sum of room_nights across all matching reservation records, including cancelled records.','booked')}
-  ${kpiHelp('Cancelled nights',fmt(T.cn),'<strong>Reads:</strong> Sum of room_nights for matching records with Cancelled status. <strong>Rate:</strong> Cancelled nights ÷ all matching room nights × 100.',pct(T.nt?T.cn/T.nt:NaN)+' of room nights')}
-  ${kpiHelp('Booked revenue',php(T.rev),'<strong>Reads:</strong> Sum of grand_total for matching reservations excluding records with Cancelled status.','excluding cancelled')}</div>
-  ${dayGrid(rs.filter(r=>!Cn(r)), {kind:'b',mkey:'bm',title:'Daily bookings received, by booking day',dayLabel:'Booking day',l0:'Bookings',l2:'Revenue (₱)',vlabel:'Total',key:r=>r.booking_date,val:r=>+r.grand_total||0,note:'One column per day the bookings were received. Each hotel shows bookings, room nights and revenue. Cancelled bookings are not counted.'})}
-  <div class="p res-scroll-card"><h3>Reservations and cancellations by month (check-in month)</h3><div class="res-table-scroll">${tbl(hd('Check-in month'),[...grp(r=>(r.check_in||'').slice(0,7)).map(([k,a])=>line(k?MN[+k.slice(5)-1]+' '+k.slice(0,4):'–',st(a))),line('<b>Total</b>',T)])}</div></div>
-  <div class="two"><div class="p"><h3>By property</h3>${tbl(hd('Property'),byP.map(([n,s])=>line(n,s)))}</div>
-  <div class="p res-scroll-card"><h3>By booking date</h3><div class="res-table-scroll">${tbl(['Booking date','Bookings','Cancelled','Cancel rate'],grp(r=>r.booking_date||'').map(([k,a])=>[k?fd(k):'–',fmt(a.length),fmt(a.filter(Cn).length),pct(a.filter(Cn).length/a.length)]))}</div>
-  <p class="note">OTA ${fmt(ota)} (${pct(rs.length?ota/rs.length:NaN)}) · Direct ${fmt(rs.filter(r=>r.source_category==='Direct').length)}</p></div></div>
-  <div class="p"><h3>Latest reservations</h3>${tbl(['Property','Guest name','Room type','Source','Check-in','Nights','Total','Status'],[...rs].sort((a,b)=>(b.booking_date||'')<(a.booking_date||'')?-1:1).slice(0,15).map(r=>[S.pm[r.property]?.name||r.property,r.guest_name||'–',r.room_type||'–',r.source||'–',r.check_in?fd(r.check_in):'–',fmt(r.room_nights),Cn(r)?`<s>${php(r.suggested_deposit)}</s>`:php(r.grand_total),Cn(r)?'<span class="dn">Cancelled</span>':r.status]))}</div>`;
-  const bookingMonthSelect=$('#resBookingMonth');
-  if(bookingMonthSelect)bookingMonthSelect.onchange=e=>{S.resBookingMonth=e.target.value;res();};
-  bind(['st','sr','bm'], res);
+  $('#ttl').textContent = 'Reservation Monitor';
+  const all=S.res||[];
+  const state=S.resMonitor||{q:'',property:'ALL',status:'ALL',source:'ALL',page:1};
+  S.resMonitor=state;
+  const normStatus=v=>{
+    const s=String(v||'').trim().toLowerCase().replace(/[ -]+/g,'_');
+    if(s.includes('cancel'))return 'Cancelled';
+    if(s.includes('no_show')||s==='noshow')return 'No Show';
+    if(s.includes('checked_out')||s==='checkedout')return 'Checked Out';
+    if(s.includes('checked_in')||s==='in_house'||s==='inh house')return 'In-House';
+    if(s.includes('confirm'))return 'Confirmed';
+    return s?String(v):'Unknown';
+  };
+  const statusClass=s=>s==='Cancelled'||s==='No Show'?'dn':s==='Confirmed'?'up':'mu';
+  const esc=v=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  const props=S.props||[];
+  const propOptions=[['ALL','All properties'],...props.map(p=>[p.code,p.name])];
+  const statuses=['Confirmed','In-House','Checked Out','Cancelled','No Show','Other'];
+  const sources=[...new Set(all.map(r=>r.source_category||sourceCategory(r.source)).filter(Boolean))].sort();
+  const filtered=all.filter(r=>{
+    const st=normStatus(r.status),src=r.source_category||sourceCategory(r.source);
+    if(state.property!=='ALL'&&r.property!==state.property)return false;
+    if(state.status!=='ALL'&&(state.status==='Other'?statuses.includes(st):st!==state.status))return false;
+    if(state.source!=='ALL'&&src!==state.source)return false;
+    if(state.q){
+      const hay=[r.reservation_no,r.guest_name,r.room_type,r.source,r.status,S.pm[r.property]?.name,r.property].join(' ').toLowerCase();
+      if(!hay.includes(state.q.toLowerCase()))return false;
+    }
+    return true;
+  }).sort((a,b)=>String(b.booking_date||'').localeCompare(String(a.booking_date||''))||String(b.reservation_no||'').localeCompare(String(a.reservation_no||'')));
+  const count=filtered.length,perPage=50,pages=Math.max(1,Math.ceil(count/perPage));
+  state.page=Math.min(Math.max(1,state.page||1),pages);
+  const shown=filtered.slice((state.page-1)*perPage,state.page*perPage);
+  const n=s=>filtered.filter(r=>normStatus(r.status)===s).length;
+  const money=arr=>arr.reduce((s,r)=>s+(+r.grand_total||0),0);
+  const kpis=[
+    ['All reservations',count,'Across selected filters'],
+    ['Confirmed',n('Confirmed'),'Awaiting arrival / stay'],
+    ['In-house',n('In-House'),'Currently checked in'],
+    ['Checked out',n('Checked Out'),'Completed stays'],
+    ['Cancelled',n('Cancelled'),'Retained in the master record'],
+    ['No-show',n('No Show'),'Retained in the master record']
+  ];
+  const options=(arr,val)=>arr.map(([v,l])=>'<option value="'+esc(v)+'" '+(v===val?'selected':'')+'>'+esc(l)+'</option>').join('');
+  const rows=shown.map(r=>{
+    const st=normStatus(r.status),prop=S.pm[r.property]?.name||r.property||'–';
+    return '<tr><td><b>'+esc(r.reservation_no||'–')+'</b></td><td>'+esc(r.guest_name||'–')+'</td><td>'+esc(prop)+'</td><td>'+esc(r.booking_date?fd(r.booking_date):'–')+'</td><td>'+esc(r.room_type||'–')+'</td><td>'+esc(r.check_in?fd(r.check_in):'–')+'</td><td>'+esc(r.check_out?fd(r.check_out):'–')+'</td><td class="num">'+fmt(r.room_nights)+'</td><td class="num">'+php(r.grand_total)+'</td><td><span class="'+statusClass(st)+'">'+esc(st)+'</span></td><td>'+esc(r.source||'–')+'</td></tr>';
+  }).join('');
+  $('#view').innerHTML=`
+    <div class="cards res-monitor-kpis">${kpis.map(k=>'<div class="p"><div class="mu">'+k[0]+'</div><div style="font-size:24px;font-weight:800;margin:5px 0">'+fmt(k[1])+'</div><small class="mu">'+k[2]+'</small></div>').join('')}</div>
+    <div class="p" style="margin-bottom:14px">
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <input id="rmSearch" type="search" placeholder="Search guest, reservation no., room type…" value="${esc(state.q)}" style="min-width:260px;flex:2">
+        <select id="rmProperty" aria-label="Property">${options(propOptions,state.property)}</select>
+        <select id="rmStatus" aria-label="Reservation status">${options([['ALL','All statuses'],...statuses.map(s=>[s,s])],state.status)}</select>
+        <select id="rmSource" aria-label="Booking source">${options([['ALL','All sources'],...sources.map(s=>[s,s])],state.source)}</select>
+        <button class="rst" id="rmReset">Reset filters</button>
+      </div>
+      <p class="note" style="margin:10px 0 0">Latest bookings appear first. Cancelled and no-show reservations remain in this master list; filters only change the view, never the underlying records.</p>
+    </div>
+    <div class="p res-scroll-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px">
+        <h3 style="margin:0">Reservation master list</h3>
+        <span class="mu">Showing ${count?((state.page-1)*perPage+1):0}–${Math.min(state.page*perPage,count)} of ${fmt(count)} records</span>
+      </div>
+      <div class="res-table-scroll"><table class="data-table"><thead><tr><th>Reservation No.</th><th>Guest</th><th>Property</th><th>Booked</th><th>Room Type</th><th>Check-in</th><th>Check-out</th><th>Nights</th><th>Total Price</th><th>Status</th><th>Source</th></tr></thead><tbody>${rows||'<tr><td colspan="11" class="mu" style="text-align:center;padding:28px">No reservations match these filters.</td></tr>'}</tbody></table></div>
+      <div style="display:flex;justify-content:flex-end;align-items:center;gap:10px;margin-top:14px">
+        <button class="rst" id="rmPrev" ${state.page<=1?'disabled':''}>Previous</button><span class="mu">Page ${state.page} of ${pages}</span><button class="rst" id="rmNext" ${state.page>=pages?'disabled':''}>Next</button>
+      </div>
+    </div>
+    <p class="note">Source: reservations master table · Total value shown is the reservation value stored in the system, not recognized accounting revenue. Use Revenue for financial reporting.</p>`;
+  const rerender=()=>res();
+  $('#rmSearch').oninput=e=>{state.q=e.target.value;state.page=1;rerender();const el=$('#rmSearch');el.focus();el.setSelectionRange(el.value.length,el.value.length);};
+  $('#rmProperty').onchange=e=>{state.property=e.target.value;state.page=1;rerender();};
+  $('#rmStatus').onchange=e=>{state.status=e.target.value;state.page=1;rerender();};
+  $('#rmSource').onchange=e=>{state.source=e.target.value;state.page=1;rerender();};
+  $('#rmReset').onclick=()=>{S.resMonitor={q:'',property:'ALL',status:'ALL',source:'ALL',page:1};res();};
+  $('#rmPrev').onclick=()=>{state.page--;res();};
+  $('#rmNext').onclick=()=>{state.page++;res();};
 }
   /* Cancellations: revenue lost, cancellation window and sources */
 const srcN = x => { const s = String(x ?? '–').trim().replace(/\s*\/\s*/g, ' / '); return /^website( \/ booking engine)?$/i.test(s) ? 'Website / Booking Engine' : s; };
