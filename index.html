@@ -2507,7 +2507,8 @@ function pace(){
     return '<button type="button" class="tab '+(i===offset?'on':'')+'" data-pace-offset="'+i+'" aria-pressed="'+(i===offset)+'">'+label+' · '+monthLabel+'</button>';
   }).join('');
   const controls='<div class="bar pace-toolbar">'+sharedPropertyFilter()+'<div class="pace-periods" role="group" aria-label="Pace stay month">'+periods+'</div></div>';
-  const paceVisibleFrom='2026-12-22'; // Hide pre-Dec 22 captures: no usable records for viewer-facing Pace history.
+  // Snapshot visibility is scoped to the selected stay month: Dec 2026 starts Dec 22; Jan 2027 onward starts on day 1.
+  const paceVisibleFrom=(sy===2026&&sm===12)?'2026-12-22':`${sy}-${pad(sm)}-01`;
   const monthRows=S.adrPace.filter(r=>selected.includes(r.property)&&r.year_no===sy&&r.month_no===sm&&r.snapshot_date>=paceVisibleFrom);
   const allSnapshotDates=[...new Set(monthRows.map(r=>r.snapshot_date))].sort();
   const todayDate=today(),todayParts=todayDate.split('-').map(Number);
