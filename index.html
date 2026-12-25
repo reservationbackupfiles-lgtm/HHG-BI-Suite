@@ -2431,7 +2431,7 @@ function dash(){
   bind(['year','month'], dash);
   bindDailyPickup();
   const mm = Array.from({length:12},(_,i)=>i+1);
-  mk('#c0','bar',MN,[ds(y,mm.map(m=>agg(y,[m],cs).rev||null),C1),ds(y-1,mm.map(m=>agg(y-1,[m],cs).rev||null),C2)],mfmt);
+  mk('#c0','line',MN,[ds(y,mm.map(m=>agg(y,[m],cs).rev||null),C1),ds(y-1,mm.map(m=>agg(y-1,[m],cs).rev||null),C2)],mfmt);
   const ps = S.props.filter(p=>p.total_rooms>0&&selectedCodes().includes(p.code));
   const propertyValues=()=>ps.map(p=>agg(y,monthsFor(y,f.month,[p.code]),[p.code])[propertyMetric]);
   const propertyFormat=propertyMetric==='occ'?v=>Number.isFinite(v)?Math.round(v*100)+'%': '–':propertyMetric==='rev'||propertyMetric==='adr'||propertyMetric==='revpar'?php:fmt;
