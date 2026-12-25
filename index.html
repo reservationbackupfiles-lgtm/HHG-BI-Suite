@@ -1491,9 +1491,10 @@ async function load(){
       const property=codeById[String(r.property_id)], year_no=+stay.slice(0,4), month_no=+stay.slice(5,7);
       if(!property||!snap||!year_no||!month_no)return;
       const key=[property,snap,year_no,month_no].join('|');
-      const item=paceMonthly.get(key)||{property,snapshot_date:snap,year_no,month_no,rooms_sold:0,room_revenue:0};
+      const item=paceMonthly.get(key)||{property,snapshot_date:snap,year_no,month_no,rooms_sold:0,room_revenue:0,row_count:0};
       item.rooms_sold+=Number(r.rooms_sold)||0;
       item.room_revenue+=Number(r.room_revenue)||0;
+      item.row_count++;
       paceMonthly.set(key,item);
     });
     const paceFallback = new Map();
@@ -1502,8 +1503,9 @@ async function load(){
       const property=codeById[String(r.property_id)], year_no=+stay.slice(0,4), month_no=+stay.slice(5,7);
       if(!property||!snap||!year_no||!month_no)return;
       const key=[property,snap,year_no,month_no].join('|');
-      const item=paceFallback.get(key)||{property,snapshot_date:snap,year_no,month_no,rooms_sold:0,room_revenue:0};
+      const item=paceFallback.get(key)||{property,snapshot_date:snap,year_no,month_no,rooms_sold:0,room_revenue:0,row_count:0};
       item.rooms_sold+=Number(r.room_nights)||0;
+      item.row_count++;
       paceFallback.set(key,item);
     });
     paceFallback.forEach((item,key)=>{
@@ -2543,7 +2545,9 @@ function pace(){
   const byCapture=new Map();
   monthData.forEach(r=>{
     if(!byCapture.has(r.snapshot_date))byCapture.set(r.snapshot_date,new Map());
-    byCapture.get(r.snapshot_date).set(r.property,Number(r.rooms_sold)||0);
+    // A complete monthly capture must contain one record for every stay date.
+    // Partial current-month extracts are not allowed to overwrite a complete prior capture.
+    if(Number(r.row_count||0)>=daysInStayMonth)byCapture.get(r.snapshot_date).set(r.property,Number(r.rooms_sold)||0);
   });
   const captures=[...byCapture.keys()].filter(d=>d<=now).sort();
   const latest=captures.at(-1)||null;
