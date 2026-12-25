@@ -962,6 +962,32 @@ button:not(.nav):not(.cb):not(.cb3):not(.dy):not(.lb):not(.kpi-help-btn){transit
 html[data-theme="dark"]{--control-bg:#202D26}
 html[data-theme="dark"] .err,html[data-theme="dark"] .status-error,html[data-theme="dark"] .dn{color:var(--dn)}
 html[data-theme="dark"] .status-ok,html[data-theme="dark"] .up{color:var(--up)}
+
+/* HHG minimalist management UI refresh */
+:root{--ink:#182A2E;--sea:#176B63;--sun:#B89A5A;--bg:#F6F8F7;--line:#E5EAE8;--mut:#71807C;--up:#187A55;--dn:#B54742}
+body{font-family:Inter,Manrope,system-ui,sans-serif;background:#F6F8F7;color:#182A2E;font-size:13px;line-height:1.4}
+#app{grid-template-columns:216px minmax(0,1fr)}
+aside{background:#172A2D;padding:22px 13px;border-right:1px solid #20383A}
+.brand{font-size:17px;letter-spacing:.04em;padding:2px 12px 22px}.brand b{color:#C6AD78}
+.nav{padding:10px 12px;border-radius:7px;font-size:12.5px;color:#C6D2CF}.nav:hover{background:#243B3D}.nav.on{background:#285E57;color:#fff}
+main{padding:0 30px 34px;max-width:1800px;width:100%;margin:0 auto}
+.top{padding:22px 0 18px;border-bottom:1px solid var(--line);margin-bottom:20px}.top h1{font-size:21px;font-weight:750;letter-spacing:-.035em}
+.cards{grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:10px;margin-bottom:14px}
+.c,.p,.upload-card,.summary-card,.log-card,.users-card{border:1px solid #E6EBE8;border-radius:10px;box-shadow:0 1px 2px rgba(20,40,34,.025)}
+.c{padding:15px 16px;min-height:100px}.c small{font-size:10.5px;letter-spacing:.055em;text-transform:uppercase;color:#73817C}.c b{font-size:25px;letter-spacing:-.04em;margin:5px 0 2px}.c i{font-size:11px}
+.p{padding:17px 18px;margin-bottom:14px}.p h3{font-size:13px;font-weight:750;letter-spacing:-.01em;margin-bottom:12px;color:#243633}
+.bar{gap:8px;margin-bottom:14px}.bar input,.bar select,.bar .pill{border-color:#E1E7E3;border-radius:7px;min-height:36px}
+.tab{border-color:#E1E7E3;border-radius:7px;font-size:12px;padding:7px 11px}.tab.on{background:#285E57;border-color:#285E57}
+.two{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-bottom:14px}.ch{height:270px}
+table{font-size:12px}th{font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;color:#7A8983}th,td{padding:10px 11px;border-bottom:1px solid #EDF0EE}tr.tot td{border-top:1px solid #C8D2CD}
+.note{font-size:11px;color:#85918C}.rst{border-color:#E0E6E2;border-radius:7px;font-size:11px}
+.kpi-help-btn{display:none}.kpi-help-pop{display:none}
+.pickup-card{padding:18px}.pickup-head h3{font-size:14px}.pickup-chart{height:255px}
+.dm th{font-size:10px;letter-spacing:.03em}.dm th,.dm td{padding:8px 7px}.dm td b{font-size:12px}.dm .f{min-width:170px}
+.res-scroll-card{height:calc(100vh - 320px);min-height:420px}.res-table-scroll{overscroll-behavior:contain}
+.res-monitor-kpis .c{min-height:90px}
+@media(max-width:900px){#app{grid-template-columns:1fr}aside{position:relative;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center}main{padding:0 16px 24px}.two{grid-template-columns:1fr}}
+@media(max-width:600px){.top{padding:14px 0}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.c{padding:12px}.c b{font-size:21px}.p{padding:13px}.ch{height:230px}}
 </style>
 </head>
 <body>
@@ -1659,7 +1685,7 @@ document.addEventListener('keydown',e=>{
 
 let rmTransactionCache = null;
 function recon(){
-  $('#ttl').textContent='Revenue Monitoring';
+  $('#ttl').textContent='Revenue';
   const props=(S.props||[]);
   const propOptions=props.map(p=>`<option value="${escapeHtml(String(p.id))}">${escapeHtml(p.name)}</option>`).join('');
   const currentMonth=today().slice(0,7);
@@ -2365,17 +2391,24 @@ function kpiHelp(label,value,detail,sub=''){
 }
 function mk(id, type, labels, sets, fm, horiz, percentAxis=false){
   const axis=horiz?'x':'y';
-  charts.push(new Chart($(id), {type, data:{labels, datasets:sets},
-    options:{indexAxis:horiz?'y':'x', maintainAspectRatio:false, interaction:{mode:'index',axis:horiz?'y':'x',intersect:false},
-      plugins:{tooltip:{callbacks:{label:c=>c.dataset.label+': '+fm(horiz?c.parsed.x:c.parsed.y)}}},
-      scales:{[axis]:{beginAtZero:true,ticks:{...(percentAxis?{stepSize:0.1}:{ }),callback:v=>fm(v)}}}}}));
+  const cleanSets=sets.map((s,i)=>({...s,borderWidth:type==='line'?2:0,borderRadius:type==='bar'?5:0,
+    pointRadius:type==='line'?2:0,pointHoverRadius:4,fill:false,tension:type==='line'?.32:0,
+    maxBarThickness:28,categoryPercentage:.68,barPercentage:.78}));
+  charts.push(new Chart($(id), {type, data:{labels, datasets:cleanSets},
+    options:{responsive:true,indexAxis:horiz?'y':'x',maintainAspectRatio:false,layout:{padding:{top:4,right:8,bottom:0,left:2}},
+      interaction:{mode:'index',axis:horiz?'y':'x',intersect:false},
+      plugins:{legend:{position:'top',align:'end',labels:{usePointStyle:true,pointStyle:'circle',boxWidth:7,boxHeight:7,padding:16,font:{family:'Inter, Manrope, sans-serif',size:10}}},
+        tooltip:{backgroundColor:'#172A2D',titleFont:{size:11},bodyFont:{size:11},padding:10,displayColors:true,
+          callbacks:{label:c=>c.dataset.label+': '+fm(horiz?c.parsed.x:c.parsed.y)}}},
+      scales:{[axis]:{beginAtZero:true,grid:{color:'#EEF1EF',drawBorder:false},border:{display:false},
+        ticks:{...(percentAxis?{stepSize:.1}:{ }),color:'#7A8983',font:{size:10},padding:7,callback:v=>fm(v)}}}}}));
 }
 const ds = (label,data,c) => ({label, data, backgroundColor:c, borderColor:c});
 const C1='#075B46', C2='#D6AD62', C3='#063D32', mfmt = v => v>=1e6 ? (v/1e6).toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2})+'M' : numFmt(v);
 
 /* Dashboard */
 function dash(){
-  $('#ttl').textContent = 'Dashboard';
+  $('#ttl').textContent = 'Overview';
   if (!S.adr.length) return empty('No data yet. An admin needs to upload the ADR reports.');
   const f=filt(), y=+f.year, cs=selectedCodes(), ms=monthsFor(y,f.month,cs), all=cs;
   const ty=agg(y,ms,cs), ly=agg(y-1,ms,cs), msA=monthsFor(y,f.month,all);
