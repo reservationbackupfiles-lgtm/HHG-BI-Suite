@@ -1071,26 +1071,48 @@ th,td{padding:7px 8px;border-bottom:1px solid var(--line)}.btn{background:var(--
 <aside>
   <div class="brand">HHG <b>BI SUITE</b></div>
 
-  <button class="nav" data-v="dash"><span class="nav-mark">▦</span>Overview</button>
-  <button class="nav" data-v="compare"><span class="nav-mark">⇄</span>Compare</button>
-  <button class="nav" data-v="pace"><span class="nav-mark">⌁</span>Booking Pace</button>
-  <button class="nav" data-v="res"><span class="nav-mark">▤</span>Reservation Monitor</button>
-  <button class="nav" data-v="cancel" hidden><span class="nav-mark">↘</span>Cancellations</button>
-  <button class="nav" data-v="rates" id="navRates" hidden><span class="nav-mark">₱</span>Rate Management</button>
-  <button class="nav" data-v="recon" id="navRecon"><span class="nav-mark">◫</span>Revenue</button>
-  <div class="nav-group" id="reportsNavGroup" hidden>
-    <button class="nav nav-group-toggle" type="button" id="reportsNavToggle" aria-expanded="true" aria-controls="reportsSubnav">
-      <span class="nav-mark">▧</span><span class="nav-group-label">Reports</span><span class="nav-chevron" aria-hidden="true"></span>
+  <div class="nav-group">
+    <button class="nav nav-group-toggle" type="button" aria-expanded="true" aria-controls="performanceSubnav">
+      <span class="nav-mark">▦</span><span class="nav-group-label">Performance</span><span class="nav-chevron" aria-hidden="true"></span>
     </button>
-    <div class="nav-submenu" id="reportsSubnav">
-      <button class="nav nav-subitem" data-v="reports"><span>Reports</span></button>
-      <button class="nav nav-subitem" data-v="managementReport"><span>Management Report</span></button>
+    <div class="nav-submenu" id="performanceSubnav">
+      <button class="nav nav-subitem" data-v="dash">Overview</button>
+      <button class="nav nav-subitem" data-v="compare">Compare</button>
+      <button class="nav nav-subitem" data-v="recon">Revenue</button>
     </div>
   </div>
-
-  <button class="nav" data-v="admin" id="navAdmin" hidden><span class="nav-mark">⇧</span>Upload &amp; Logs</button>
-  <button class="nav" data-v="users" id="navUsers" hidden><span class="nav-mark">♙</span>Users</button>
-  <button class="nav" data-v="api" id="navApi" hidden><span class="nav-mark">⌘</span>Cloudbeds API</button>
+  <div class="nav-group">
+    <button class="nav nav-group-toggle" type="button" aria-expanded="true" aria-controls="reservationsSubnav">
+      <span class="nav-mark">▤</span><span class="nav-group-label">Reservations</span><span class="nav-chevron" aria-hidden="true"></span>
+    </button>
+    <div class="nav-submenu" id="reservationsSubnav">
+      <button class="nav nav-subitem" data-v="pace">Booking Pace</button>
+      <button class="nav nav-subitem" data-v="res">Reservation Monitor</button>
+      <button class="nav nav-subitem" data-v="cancel">Cancellations</button>
+    </div>
+  </div>
+  <div class="nav-group">
+    <button class="nav nav-group-toggle" type="button" aria-expanded="true" aria-controls="financeSubnav">
+      <span class="nav-mark">₱</span><span class="nav-group-label">Credit Fund &amp; Quotation</span><span class="nav-chevron" aria-hidden="true"></span>
+    </button>
+    <div class="nav-submenu" id="financeSubnav">
+      <button class="nav nav-subitem" data-v="creditFund">Credit Fund</button>
+      <button class="nav nav-subitem" data-v="quotation">Quotation</button>
+    </div>
+  </div>
+  <div class="nav-group" id="systemsNavGroup">
+    <button class="nav nav-group-toggle" type="button" aria-expanded="true" aria-controls="systemsSubnav">
+      <span class="nav-mark">⌘</span><span class="nav-group-label">Systems &amp; Administration</span><span class="nav-chevron" aria-hidden="true"></span>
+    </button>
+    <div class="nav-submenu" id="systemsSubnav">
+      <button class="nav nav-subitem" data-v="api" id="navApi" hidden>Cloudbeds API</button>
+      <button class="nav nav-subitem" data-v="reports">Reports</button>
+      <button class="nav nav-subitem" data-v="managementReport">Management Report</button>
+      <button class="nav nav-subitem" data-v="admin" id="navAdmin" hidden>Upload &amp; Logs</button>
+      <button class="nav nav-subitem" data-v="users" id="navUsers" hidden>Users</button>
+      <button class="nav nav-subitem" data-v="rates" id="navRates" hidden>Rate Management</button>
+    </div>
+  </div>
 
   <div class="who">
     <button type="button" class="account-menu-trigger" id="accountMenuTrigger" aria-haspopup="true" aria-expanded="false" aria-controls="accountMenu">
@@ -2351,18 +2373,22 @@ function showUserManual(){
   $('#view').innerHTML=`<section class="p"><h3>HHG BI Suite – User Manual</h3><p class="note">Quick guide for authorized HHG users.</p><h4>1. Dashboard</h4><p>Review the group's operating performance using the available property, year, and month filters.</p><h4>2. Compare</h4><p>Compare selected reporting periods and property performance using the available filters.</p><h4>3. Pace</h4><p>Review room nights on the books by stay date and property. Pace is based on uploaded Cloudbeds daily captures.</p><h4>4. Reservations</h4><p>Review reservations by booking date and current reservation status. This is a booking-date report, not a live inventory count.</p><h4>5. Cancellations</h4><p>Review cancellation activity using the uploaded cancellation report. Cancellation-date activity is separate from booking-date activity.</p><h4>6. Reports</h4><p>Open the Reports submenu to access standard reports and the Management Report Generator. Select All Properties or one property, set the reporting dates, generate the report, then export to Word or PDF.</p><h4>7. Upload &amp; Logs <small>(Administrators)</small></h4><p>Upload Cloudbeds report files for the selected property. Check Upload Logs to confirm whether each file was saved or returned an error.</p><h4>8. Users &amp; Access <small>(Administrators)</small></h4><p>Review employee accounts, update employee names and Company IDs, and deactivate or reactivate access when authorized. Deactivation preserves the account and its records.</p><h4>9. My Profile</h4><p>Click your account name at the bottom of the sidebar, choose My Profile, and update your name or password. Your login email is managed separately.</p><h4>10. Sign out</h4><p>Use the account menu and select Sign out when finished. Always sign out on shared computers.</p><p class="note">Data quality reminder: check upload logs and source report dates before using figures for management decisions. Properties missing today's Cloudbeds capture can result in incomplete reports.</p></section>`;
 }
 function managementReport(){ ManagementReport.render({S,props:S.props}); }
-const V = {dash, compare, pace, res, cancel, recon, reports, managementReport, admin, users, api, rates:()=>RateManagement.render({sb,props:S.props,userId:S.user?.id,email:S.user?.email,readOnly:S.role!=='admin'})};
+function creditFund(){ $('#ttl').textContent='Credit Fund'; empty('Credit Fund module is not yet connected. This menu is a navigation placeholder; no fund records or issuance workflow are available yet.'); }
+function quotation(){ $('#ttl').textContent='Quotation'; empty('Quotation module is not yet connected. This menu is a navigation placeholder; quotation creation and database workflows are not available yet.'); }
+const V = {dash, compare, pace, res, cancel, recon, reports, managementReport, admin, users, api, creditFund, quotation, rates:()=>RateManagement.render({sb,props:S.props,userId:S.user?.id,email:S.user?.email,readOnly:S.role!=='admin'})};
 function show(v){
   // Rate Management and Revenue Monitoring are available to viewers as read-only pages.
   if (!V[v]) return;
   S.view = v; charts.forEach(c=>c.destroy()); charts = [];
   document.querySelectorAll('.nav[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v===v));
-  const inReportsGroup=(v==='reports'||v==='managementReport');
-  if(inReportsGroup&&reportsNavToggle){
-    reportsNavToggle.setAttribute('aria-expanded','true');
-    $('#reportsSubnav').hidden=false;
-    reportsNavToggle.classList.add('on');
-  }else if(reportsNavToggle){reportsNavToggle.classList.remove('on');}
+  const activeNav=document.querySelector('.nav[data-v="'+v+'"]');
+  const activeGroup=activeNav?.closest('.nav-group');
+  if(activeGroup){
+    const toggle=activeGroup.querySelector('.nav-group-toggle');
+    const submenu=activeGroup.querySelector('.nav-submenu');
+    if(toggle)toggle.setAttribute('aria-expanded','true');
+    if(submenu)submenu.hidden=false;
+  }
   V[v]();
   if (S.dd && v!=='admin' && v!=='users') $('#view').insertAdjacentHTML('beforeend', ddPop());
 }
@@ -2384,14 +2410,14 @@ if(accountTrigger&&accountMenu){
   });
 }
 
-const reportsNavToggle=$('#reportsNavToggle');
-if(reportsNavToggle){
-  reportsNavToggle.onclick=()=>{
-    const expanded=reportsNavToggle.getAttribute('aria-expanded')==='true';
-    reportsNavToggle.setAttribute('aria-expanded',String(!expanded));
-    $('#reportsSubnav').hidden=expanded;
+document.querySelectorAll('.nav-group-toggle').forEach(toggle=>{
+  toggle.onclick=()=>{
+    const expanded=toggle.getAttribute('aria-expanded')==='true';
+    toggle.setAttribute('aria-expanded',String(!expanded));
+    const submenu=document.getElementById(toggle.getAttribute('aria-controls'));
+    if(submenu)submenu.hidden=expanded;
   };
-}
+});
 const empty = m => { $('#view').innerHTML = `<p class="mu">${m}</p>`; };
 const opts = (a,v) => a.map(([k,t])=>`<option value="${k}"${String(k)===String(v)?' selected':''}>${t}</option>`).join('');
 const sel = (id,l,a,v) => `<div><label for="${id}">${l}</label><select id="${id}">${opts(a,v)}</select></div>`;
