@@ -2605,18 +2605,14 @@ function pace(){
   const occupancyPanel='<div class="p"><div class="pace-cal-title"><div><h3>Daily rooms booked and occupancy for '+label+'</h3><small>Latest Cloudbeds Occupancy History & Forecast capture: '+(occupancyCapture||'not available')+'. Each cell shows rooms booked and occupancy against sellable rooms.</small></div></div>'+
     (currentOccupancy.length?'<div class="daygrid-scroll"><table class="dm pace-cal-table">'+occupancyHeader+'<tbody>'+occupancyHotelRows+occupancyTotals+'</tbody></table></div>':'<p class="note">No daily occupancy records are available for '+label+'. Historical dates are not estimated or backfilled.</p>')+
     '<p class="note">Source: Cloudbeds Report 188. This is the latest available on-the-books snapshot, not the historical pickup position for each past date.</p></div>';
+  // Build the upload-day matrix from persisted Cloudbeds Report 188 captures.
+  // Each report_date is one saved upload; aggregate rooms_sold across stay dates
+  // in the selected stay month for each property. Never infer missing uploads.
   const byCapture=new Map();
-  monthData.forEach(r=>{
-    // Only accept a property capture when every stay date in the month is
-    // represented. A one-row monthly ADR aggregate (for example Villa V's
-    // 1,064 RN on Jan 1) is not a daily Pace snapshot and must never enter the
-    // matrix or pickup calculation.
-    const completeCapture=Number(r.row_count)===daysInStayMonth
-      && Number(r.first_stay_day)===1
-      && Number(r.last_stay_day)===daysInStayMonth;
-    if(!completeCapture)return;
-    if(!byCapture.has(r.snapshot_date))byCapture.set(r.snapshot_date,new Map());
-    byCapture.get(r.snapshot_date).set(r.property,Number(r.rooms_sold)||0);
+  occupancyRows.forEach(r=>{
+    if(!byCapture.has(r.report_date))byCapture.set(r.report_date,new Map());
+    const propertyMap=byCapture.get(r.report_date);
+    propertyMap.set(r.property,(propertyMap.get(r.property)||0)+(Number(r.rooms_sold)||0));
   });
   const captures=[...byCapture.keys()].filter(d=>d<=now).sort();
   const latest=captures.at(-1)||null;
@@ -2666,10 +2662,10 @@ function pace(){
   const pickup='<tr class="tr"><td class="f"><button class="pickup-expand" id="pacePickupExpand" aria-expanded="'+!!S.pacePickupOpen+'"><span class="pickup-chevron">'+(S.pacePickupOpen?'▾':'▸')+'</span><span><b>Added since last upload</b><small>Net room-night movement · comparable properties</small></span></button></td>'+makeCells(props,true)+'</tr>';
   const detail=S.pacePickupOpen?props.map(p=>'<tr class="pickup-detail-row"><td class="f">'+p.name+'</td>'+makeCells([p],true)+'</tr>').join(''):'';
   const table='<div class="daygrid-scroll pace-cal-scroll"><table class="dm pace-cal-table">'+dayHeader+'<tbody>'+rows+totals+pickup+detail+'</tbody></table></div>';
-  $('#view').innerHTML=controls+occupancyPanel+cards+
-    '<div class="p"><div class="pace-cal-title"><div><h3>Room nights on the books for '+label+', by upload day</h3><small>Each column is a saved capture date. Values show month-to-date room nights on the books and occupancy.</small></div></div>'+
+  $('#view').innerHTML=controls+
+    '<div class="p"><div class="pace-cal-title"><div><h3>Room nights on the books for '+label+', by upload day</h3><small>Each column is a saved Cloudbeds capture date. Values show month-to-date room nights on the books and occupancy.</small></div></div>'+
     '<div class="pace-cal-legend"><span><i class="pace-dot"></i> Upload available</span><span><i class="pace-dot otb"></i> No upload recorded</span><span>Pickup compares consecutive available captures for the same properties.</span></div>'+table+
-    '<p class="note">Latest capture: '+(latest||'not available')+'. Historical values are preserved as uploaded; missing captures are not interpolated.</p></div>';
+    '<p class="note">Source: Cloudbeds Report 188. Latest capture: '+(latest||'not available')+'. Historical values are preserved as uploaded; missing captures are not interpolated.</p></div>';
   $('#pacePickupExpand')?.addEventListener('click',()=>{S.pacePickupOpen=!S.pacePickupOpen;pace();});
   $('#view').querySelectorAll('[data-pace-month]').forEach(btn=>btn.addEventListener('click',()=>{S.paceMonthOffset=+btn.dataset.paceMonth;pace();}));
 }
