@@ -2589,7 +2589,7 @@ function pace(){
   const stayYear=monthDate.getFullYear(),stayMonthNo=monthDate.getMonth()+1;
   const stayMonth=stayYear+'-'+pad(stayMonthNo),daysInMonth=dim(stayYear,stayMonthNo);
   const monthLabel=MN[stayMonthNo-1]+' '+stayYear;
-  const monthStart=stayMonth+'-01',monthEnd=stayYear+'-'+pad(stayMonthNo)+'-'+pad(daysInMonth);
+  const monthStart=stayMonth+'-01',monthEnd=stayYear+'-'+pad(stayMonthNo)+'-'+pad(daysInMonth),monthAfter=new Date(Date.UTC(stayYear,stayMonthNo,1)).toISOString().slice(0,10);
   const activeStatus=new Set(['confirmed','checked_in','in-house','in house']);
   const activeReservations=S.res.filter(r=>{
     const status=String(r.status||'').trim().toLowerCase();
@@ -2600,7 +2600,7 @@ function pace(){
   const reservationsByProperty=new Map(props.map(p=>[p.code,activeReservations.filter(r=>r.property===p.code)]));
   const roomNightsFor=(list)=>list.reduce((sum,r)=>{
     const from=String(r.check_in)>monthStart?String(r.check_in):monthStart;
-    const to=String(r.check_out)<(new Date(stayYear,stayMonthNo-1,daysInMonth+1).toISOString().slice(0,10))?String(r.check_out):new Date(stayYear,stayMonthNo-1,daysInMonth+1).toISOString().slice(0,10);
+    const to=String(r.check_out)<monthAfter?String(r.check_out):monthAfter;
     const nights=Math.max(0,Math.round((Date.parse(to+'T00:00:00')-Date.parse(from+'T00:00:00'))/86400000));
     return sum+nights;
   },0);
