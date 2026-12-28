@@ -2582,6 +2582,8 @@ function pace(){
   $('#ttl').textContent='Pace';
   const selected=selectedCodes(),props=S.props.filter(p=>selected.includes(p.code));
   const now=today(),currentMonth=now.slice(0,7);
+  const fmt=n=>Math.round(Number(n)||0).toLocaleString('en-PH');
+  const pct=(n,d)=>d?(Number(n)/Number(d)*100).toFixed(1)+'%':'–';
   const offset=Number.isInteger(+S.paceMonthOffset)?Math.max(0,Math.min(4,+S.paceMonthOffset)):0;
   S.paceMonthOffset=offset;
   const monthDate=new Date(currentMonth+'-01T00:00:00');
