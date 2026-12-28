@@ -51,20 +51,20 @@ check('All application date helpers use Philippine local calendar date', () => {
   }
 });
 
-check('Pace uses live Cloudbeds-synced reservations for current OTB', () => {
-  const start = html.indexOf('function pace(){');
+check('Pace uses room-level Cloudbeds assignments for current OTB', () => {
+  const start = html.indexOf('async function pace(){');
   const end = html.indexOf('/* Day grid (bookings received', start);
   if (start < 0 || end < 0) throw new Error('Pace function not found');
   const pace = html.slice(start, end);
-  for (const token of ['activeReservations=S.res.filter', "new Set(['confirmed','checked_in','in-house','in house'])", 'Live on-the-books by stay date', 'S.res', 'S.cancellations', 'booking_date', 'cancellation_date']) {
+  for (const token of ["sb.rpc('get_live_pace_room_counts'", 'room-level Cloudbeds data', 'Live on-the-books by stay date', 'S.res', 'S.cancellations', 'booking_date', 'cancellation_date']) {
     if (!pace.includes(token)) throw new Error('Live Pace missing '+token);
   }
-  if (pace.includes('S.adrPace') || pace.includes('S.paceOccupancyDaily') || pace.includes('byCapture')) {
-    throw new Error('Pace must not use snapshots as its primary calculation source');
+  if (pace.includes('list.length') || pace.includes('S.adrPace') || pace.includes('S.paceOccupancyDaily') || pace.includes('byCapture')) {
+    throw new Error('Pace must count room-level assignments, not reservation rows or snapshots');
   }
 });
 check('Pace stays anchored to current month and future stay-month selector', () => {
-  const start = html.indexOf('function pace(){');
+  const start = html.indexOf('async function pace(){');
   const end = html.indexOf('/* Day grid (bookings received', start);
   const pace = html.slice(start, end);
   for (const token of ['const now=today()', 'paceMonthOffset', 'This month', 'Next month']) {
