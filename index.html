@@ -1458,11 +1458,12 @@ function sourceCategory(value){
 }
 async function load(){
   try{
-    const [rawProps, rawAdr, rawRes, rawPace, rawAdrHistory, rawCancellations, rawCloudbedsPace] = await Promise.all([
+    const [rawProps, rawAdr, rawRes, rawPace, rawAdrHistory, rawCancellations, rawCloudbedsPace, rawPaceOccupancy] = await Promise.all([
       fetchAll('properties'), fetchAll('adr_daily'), fetchAll('reservations'), fetchAll('pace_snapshots'),
       fetchAll('adr_history').catch(e => { console.warn('ADR history unavailable; using existing Pace snapshots.', e); return []; }),
       fetchAll('cancellations').catch(e => { console.warn('Cancellation data unavailable for Daily Pickup.', e); return []; }),
-      fetchAll('cloudbeds_insights_catalog',q=>q.eq('resource_type','stock_report_data').eq('resource_key','96')).catch(e=>{console.warn('Cloudbeds Pace Report 96 unavailable.',e);return [];})
+      fetchAll('cloudbeds_insights_catalog',q=>q.eq('resource_type','stock_report_data').eq('resource_key','96')).catch(e=>{console.warn('Cloudbeds Pace Report 96 unavailable.',e);return [];}),
+      fetchAll('pace_occupancy_daily').catch(e=>{console.warn('Daily Pace occupancy unavailable.',e);return [];})
     ]);
     const codeByName = {'H Hotel':'HHO','J Boutique Hotel':'JBH','Nacpan Beach Glamping':'HNBG','Nacpan Beach Resort':'HNBR','Nacpan Beach Villas':'HNBV','Piece Lio':'HPCL','S Resort':'HSR','Z Garden Hotel':'HZG','Villa V':'HVV'};
     // HHG room inventory confirmed by user (11 Nov 2026). This is the
@@ -1476,6 +1477,15 @@ async function load(){
     }).sort((a,b)=>(a.sort||0)-(b.sort||0));
     S.pm = Object.fromEntries(S.props.map(p=>[p.code,p]));
     const codeById = Object.fromEntries(S.props.map(p=>[String(p.id),p.code]));
+     S.paceOccupancyDaily = rawPaceOccupancy.map(r=>({
+       ...r,
+       property:codeById[String(r.property_id)],
+       report_date:String(r.report_date||'').slice(0,10),
+       stay_date:String(r.stay_date||'').slice(0,10),
+       rooms_sold:Number(r.rooms_sold)||0,
+       sellable_rooms:Number(r.sellable_rooms)||0,
+       occupancy_pct:r.occupancy_pct==null?null:Number(r.occupancy_pct)
+     })).filter(r=>r.property&&r.report_date&&r.stay_date);
     S.adr = rawAdr.map(r=>{const d=String(r.stay_date||'');return {property:codeById[String(r.property_id)],year:+d.slice(0,4),month:+d.slice(5,7),rooms_sold:+r.rooms_sold||0,room_revenue:+r.room_revenue||0,rooms_available:+r.rooms_available||0};}).filter(r=>r.property&&r.year&&r.month);
    S.res = rawRes.map(r => ({
   ...r,
@@ -2580,6 +2590,21 @@ function pace(){
   const stayYear=+stayMonth.slice(0,4),stayMonthNo=+stayMonth.slice(5,7),daysInStayMonth=dim(stayYear,stayMonthNo);
   const label=MN[stayMonthNo-1]+' '+stayYear;
   const monthData=S.adrPace.filter(r=>r.year_no===stayYear&&r.month_no===stayMonthNo&&selected.includes(r.property));
+  // Current daily on-the-books occupancy from Cloudbeds Report 188, captured by report date.
+  // This is a current snapshot, not a reconstructed historical position.
+  const occupancyRows=S.paceOccupancyDaily.filter(r=>r.stay_date.startsWith(stayMonth)&&selected.includes(r.property));
+  const occupancyCapture=[...new Set(occupancyRows.map(r=>r.report_date))].sort().at(-1)||null;
+  const currentOccupancy=occupancyCapture?occupancyRows.filter(r=>r.report_date===occupancyCapture):[];
+  const occupancyByProperty=new Map(currentOccupancy.map(r=>[r.property+'|'+r.stay_date,r]));
+  const occupancyDays=Array.from({length:daysInStayMonth},(_,i)=>stayMonth+'-'+pad(i+1));
+  const occupancyTotal=day=>currentOccupancy.filter(r=>r.stay_date===day).reduce((a,r)=>({sold:a.sold+r.rooms_sold,capacity:a.capacity+r.sellable_rooms}),{sold:0,capacity:0});
+  const occupancyCell=(r)=>r?'<b>'+fmt(r.rooms_sold)+'</b><small>'+pct(r.rooms_sold,r.sellable_rooms)+'</small>':'<span class="mu">–</span>';
+  const occupancyHeader='<thead><tr><th class="f">Hotel</th>'+occupancyDays.map(d=>'<th>'+MN[+d.slice(5,7)-1]+' '+(+d.slice(8,10))+'</th>').join('')+'</tr></thead>';
+  const occupancyHotelRows=props.map(p=>'<tr><td class="f"><b>'+p.name+'</b></td>'+occupancyDays.map(d=>'<td>'+occupancyCell(occupancyByProperty.get(p.code+'|'+d))+'</td>').join('')+'</tr>').join('');
+  const occupancyTotals='<tr class="tr"><td class="f"><b>All hotels</b></td>'+occupancyDays.map(d=>{const t=occupancyTotal(d);return '<td>'+ (t.capacity||t.sold?'<b>'+fmt(t.sold)+'</b><small>'+pct(t.sold,t.capacity)+'</small>':'<span class="mu">–</span>')+'</td>';}).join('')+'</tr>';
+  const occupancyPanel='<div class="p"><div class="pace-cal-title"><div><h3>Daily rooms booked and occupancy for '+label+'</h3><small>Latest Cloudbeds Occupancy History & Forecast capture: '+(occupancyCapture||'not available')+'. Each cell shows rooms booked and occupancy against sellable rooms.</small></div></div>'+
+    (currentOccupancy.length?'<div class="daygrid-scroll"><table class="dm pace-cal-table">'+occupancyHeader+'<tbody>'+occupancyHotelRows+occupancyTotals+'</tbody></table></div>':'<p class="note">No daily occupancy records are available for '+label+'. Historical dates are not estimated or backfilled.</p>')+
+    '<p class="note">Source: Cloudbeds Report 188. This is the latest available on-the-books snapshot, not the historical pickup position for each past date.</p></div>';
   const byCapture=new Map();
   monthData.forEach(r=>{
     // Only accept a property capture when every stay date in the month is
@@ -2641,7 +2666,7 @@ function pace(){
   const pickup='<tr class="tr"><td class="f"><button class="pickup-expand" id="pacePickupExpand" aria-expanded="'+!!S.pacePickupOpen+'"><span class="pickup-chevron">'+(S.pacePickupOpen?'▾':'▸')+'</span><span><b>Added since last upload</b><small>Net room-night movement · comparable properties</small></span></button></td>'+makeCells(props,true)+'</tr>';
   const detail=S.pacePickupOpen?props.map(p=>'<tr class="pickup-detail-row"><td class="f">'+p.name+'</td>'+makeCells([p],true)+'</tr>').join(''):'';
   const table='<div class="daygrid-scroll pace-cal-scroll"><table class="dm pace-cal-table">'+dayHeader+'<tbody>'+rows+totals+pickup+detail+'</tbody></table></div>';
-  $('#view').innerHTML=controls+cards+
+  $('#view').innerHTML=controls+occupancyPanel+cards+
     '<div class="p"><div class="pace-cal-title"><div><h3>Room nights on the books for '+label+', by upload day</h3><small>Each column is a saved capture date. Values show month-to-date room nights on the books and occupancy.</small></div></div>'+
     '<div class="pace-cal-legend"><span><i class="pace-dot"></i> Upload available</span><span><i class="pace-dot otb"></i> No upload recorded</span><span>Pickup compares consecutive available captures for the same properties.</span></div>'+table+
     '<p class="note">Latest capture: '+(latest||'not available')+'. Historical values are preserved as uploaded; missing captures are not interpolated.</p></div>';
