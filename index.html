@@ -1402,7 +1402,7 @@ async function start(user){
     const refreshed=await sb.auth.refreshSession();
     if(!refreshed.error){
       const retry=await sb.from('profiles')
-        .select('role,active,view_from,view_to,first_name,last_name,employee_id')
+        .select('role,active,first_name,last_name,employee_id')
         .eq('id',user.id).maybeSingle();
       p=retry.data;profileError=retry.error;
     }
@@ -1460,10 +1460,19 @@ async function start(user){
     return;
   }
 
-  $('#view').innerHTML = '<p class="mu">Loading…</p>';
-  await load();
-  lastSuccessfulRefresh=new Date();updateFreshness();
-  show(S.view);
+  $('#view').innerHTML = '<p class="mu">Loading dashboard data…</p>';
+  try{
+    const loaded=await load();
+    if(!loaded){
+      $('#view').innerHTML='<div class="err"><strong>Dashboard data could not be loaded.</strong><p>Please use Refresh Data to retry. Your sign-in is valid; this is a data-loading issue.</p></div>';
+      return;
+    }
+    lastSuccessfulRefresh=new Date();updateFreshness();
+    show(S.view);
+  }catch(error){
+    console.error('[HHG BI] Post-login initialization failed:',error);
+    $('#view').innerHTML='<div class="err"><strong>Dashboard initialization failed.</strong><p>'+String(error?.message||'Unknown error')+'</p><p>Your sign-in is valid. Please refresh the dashboard.</p></div>';
+  }
 }
 function sourceCategory(value){
   const s=String(value||'').trim().toLowerCase().replace(/\s+/g,' ');
