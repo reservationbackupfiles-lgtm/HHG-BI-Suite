@@ -51,38 +51,27 @@ check('All application date helpers use Philippine local calendar date', () => {
   }
 });
 
-check('Pace month selector is anchored to current month', () => {
+check('Pace uses live Cloudbeds-synced reservations for current OTB', () => {
   const start = html.indexOf('function pace(){');
   const end = html.indexOf('/* Day grid (bookings received', start);
   if (start < 0 || end < 0) throw new Error('Pace function not found');
   const pace = html.slice(start, end);
-  for (const token of ["const now=today(),captureMonth=now.slice(0,7)", 'paceMonthOffset', 'This month', 'Next month', 'captureDays', 'Added since last upload']) {
-    if (!pace.includes(token)) throw new Error('Pace missing '+token);
+  for (const token of ['activeReservations=S.res.filter', "new Set(['confirmed','checked_in','in-house','in house'])", 'Live on-the-books by stay date', 'S.res', 'S.cancellations', 'booking_date', 'cancellation_date']) {
+    if (!pace.includes(token)) throw new Error('Live Pace missing '+token);
   }
-  if (pace.includes('completeCapture') || pace.includes('Number(r.row_count)===daysInStayMonth')) {
-    throw new Error('Monthly aggregate captures must not be rejected by daily row-count validation');
-  }
-  if (!pace.includes('Report 96 snapshots are monthly aggregates')) {
-    throw new Error('Pace capture aggregation explanation missing');
+  if (pace.includes('S.adrPace') || pace.includes('S.paceOccupancyDaily') || pace.includes('byCapture')) {
+    throw new Error('Pace must not use snapshots as its primary calculation source');
   }
 });
-
-check('Pace prefers detailed daily Cloudbeds snapshots over monthly ADR aggregates', () => {
+check('Pace stays anchored to current month and future stay-month selector', () => {
   const start = html.indexOf('function pace(){');
   const end = html.indexOf('/* Day grid (bookings received', start);
   const pace = html.slice(start, end);
-  const loadStart = html.indexOf('async function load(){');
-  const loadEnd = html.indexOf('const refreshBtn', loadStart);
-  const loader = html.slice(loadStart, loadEnd);
-  for (const token of ['const paceDaily = new Map()', "source_type:'cloudbeds_daily'", 'paceMonthly.forEach((item,key)=>{if(!paceDaily.has(key))paceDaily.set(key,item);})']) {
-    if (!loader.includes(token)) throw new Error('Daily snapshot precedence missing '+token);
-  }
-  if (!pace.includes('if(!r.snapshot_date||!r.property)return;')) throw new Error('Valid saved captures must be retained');
-  if (pace.includes('completeCapture') || pace.includes('Number(r.row_count)===daysInStayMonth')) {
-    throw new Error('Monthly aggregate captures must not be filtered as incomplete daily data');
+  for (const token of ['const now=today()', 'paceMonthOffset', 'This month', 'Next month']) {
+    if (!pace.includes(token)) throw new Error('Pace missing '+token);
   }
 });
-
+ 
 check('ADR parser maps Accommodations Booked by year', () => {
   if (!importer.includes("'accommodationsbooked' + y")) {
     throw new Error('ADR Accommodations Booked year mapping not found');
