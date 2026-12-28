@@ -1339,11 +1339,9 @@ async function fetchAll(t, mod){
   let out=[], from=0;
   for(;;){
     let q = sb.from(t).select('*'); if (mod) q = mod(q);
-    let {data,error} = await q.order('id').range(from, from+999);
-    if (error && error.code==='42703') { // table has no id column
-      let plain = sb.from(t).select('*'); if (mod) plain = mod(plain);
-      ({data,error} = await plain.range(from, from+999));
-    }
+    // These reporting tables intentionally use composite keys, not an id column.
+    // Range pagination without ordering by a nonexistent id avoids PostgREST 42703 errors.
+    let {data,error} = await q.range(from, from+999);
     if (error) throw error;
     out.push(...data); if (data.length<1000) return out; from += 1000;
   }
@@ -1373,7 +1371,7 @@ async function start(user){
   // after the active-column migration, retry the legacy-safe role-only query.
   let {data:p, error:profileError} = await sb
     .from('profiles')
-    .select('role,active,view_from,view_to,first_name,last_name,employee_id')
+    .select('role,active,first_name,last_name,employee_id')
     .eq('id', user.id)
     .maybeSingle();
 
@@ -1395,8 +1393,8 @@ async function start(user){
 
   if (activeColumnUnavailable) {
     console.warn('[HHG BI] Profile active-column lookup failed; retrying role-only lookup. Refresh the Supabase API schema cache to restore account-status checks.', profileError);
-    const fallback = await sb.from('profiles').select('role,first_name,last_name,employee_id').eq('id', user.id).maybeSingle();
-    p = fallback.data ? {...fallback.data, active:true, view_from:null, view_to:null} : null;
+    const fallback = await sb.from('profiles').select('role,active,first_name,last_name,employee_id').eq('id', user.id).maybeSingle();
+    p = fallback.data || null;
     profileError = fallback.error;
   }
 
@@ -1428,10 +1426,7 @@ async function start(user){
   $('#navApi').hidden = S.role !== 'admin';
   document.querySelectorAll('.admin-only-menu').forEach(el=>el.hidden=S.role!=='admin');
 
-  $('#acc').textContent =
-    S.role !== 'admin' && (p?.view_from || p?.view_to)
-      ? 'Your access: ' + (p.view_from || 'start') + ' to ' + (p.view_to || 'latest')
-      : '';
+  $('#acc').textContent = '';
 
   $('#login').hidden = true;
   $('#app').hidden = false;
