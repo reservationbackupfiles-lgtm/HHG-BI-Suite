@@ -2605,14 +2605,17 @@ function pace(){
   const occupancyPanel='<div class="p"><div class="pace-cal-title"><div><h3>Daily rooms booked and occupancy for '+label+'</h3><small>Latest Cloudbeds Occupancy History & Forecast capture: '+(occupancyCapture||'not available')+'. Each cell shows rooms booked and occupancy against sellable rooms.</small></div></div>'+
     (currentOccupancy.length?'<div class="daygrid-scroll"><table class="dm pace-cal-table">'+occupancyHeader+'<tbody>'+occupancyHotelRows+occupancyTotals+'</tbody></table></div>':'<p class="note">No daily occupancy records are available for '+label+'. Historical dates are not estimated or backfilled.</p>')+
     '<p class="note">Source: Cloudbeds Report 188. This is the latest available on-the-books snapshot, not the historical pickup position for each past date.</p></div>';
-  // Build the upload-day matrix from persisted Cloudbeds Report 188 captures.
-  // Each report_date is one saved upload; aggregate rooms_sold across stay dates
-  // in the selected stay month for each property. Never infer missing uploads.
+  // Build the upload-day matrix from daily Cloudbeds Pace Report 96 snapshots.
+  // Report 96 supplies month-to-date room nights as of each capture date;
+  // Report 188 is a stay-date occupancy forecast and is not a substitute.
   const byCapture=new Map();
-  occupancyRows.forEach(r=>{
-    if(!byCapture.has(r.report_date))byCapture.set(r.report_date,new Map());
-    const propertyMap=byCapture.get(r.report_date);
-    propertyMap.set(r.property,(propertyMap.get(r.property)||0)+(Number(r.rooms_sold)||0));
+  monthData.forEach(r=>{
+    const completeCapture=Number(r.row_count)===daysInStayMonth
+      && Number(r.first_stay_day)===1
+      && Number(r.last_stay_day)===daysInStayMonth;
+    if(!completeCapture)return;
+    if(!byCapture.has(r.snapshot_date))byCapture.set(r.snapshot_date,new Map());
+    byCapture.get(r.snapshot_date).set(r.property,Number(r.rooms_sold)||0);
   });
   const captures=[...byCapture.keys()].filter(d=>d<=now).sort();
   const latest=captures.at(-1)||null;
