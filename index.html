@@ -2578,7 +2578,7 @@ function compare(){
 }
 
 /* Pace: daily ADR Accommodations Booked snapshots by stay month. */
-function pace(){
+async function pace(){
   $('#ttl').textContent='Pace';
   const selected=selectedCodes(),props=S.props.filter(p=>selected.includes(p.code));
   const now=today(),currentMonth=now.slice(0,7);
@@ -2591,45 +2591,44 @@ function pace(){
   const stayYear=monthDate.getFullYear(),stayMonthNo=monthDate.getMonth()+1;
   const stayMonth=stayYear+'-'+pad(stayMonthNo),daysInMonth=dim(stayYear,stayMonthNo);
   const monthLabel=MN[stayMonthNo-1]+' '+stayYear;
-  const monthStart=stayMonth+'-01',monthEnd=stayYear+'-'+pad(stayMonthNo)+'-'+pad(daysInMonth),monthAfter=new Date(Date.UTC(stayYear,stayMonthNo,1)).toISOString().slice(0,10);
-  const activeStatus=new Set(['confirmed','checked_in','in-house','in house']);
-  const activeReservations=S.res.filter(r=>{
-    const status=String(r.status||'').trim().toLowerCase();
-    return selected.includes(r.property)&&activeStatus.has(status)&&r.check_in&&r.check_out&&
-      String(r.check_out)>monthStart&&String(r.check_in)<=monthEnd;
+  const monthStart=stayMonth+'-01',monthAfter=new Date(Date.UTC(stayYear,stayMonthNo,1)).toISOString().slice(0,10);
+  $('#view').innerHTML='<p class="mu">Loading verified room-level Cloudbeds data…</p>';
+  const {data:liveRows,error:paceError}=await sb.rpc('get_live_pace_room_counts',{p_start:monthStart,p_end:monthAfter});
+  if(paceError){
+    console.error('[HHG BI] Live Pace room-level query failed:',paceError);
+    $('#view').innerHTML='<div class="p"><h3>Live Pace data unavailable</h3><p class="note">Could not retrieve verified room-level Cloudbeds data. No reservation-record fallback is used because it can overstate rooms sold. Please refresh or contact the BI administrator.</p></div>';
+    return;
+  }
+  const codeById=Object.fromEntries(S.props.map(p=>[String(p.id),p.code]));
+  const dailyMap=new Map();
+  (liveRows||[]).forEach(r=>{
+    const code=codeById[String(r.property_id)],day=String(r.stay_date||'').slice(0,10);
+    if(!code||!day)return;
+    dailyMap.set(code+'|'+day,Number(r.rooms_sold)||0);
   });
-  const overlaps=(r,d)=>String(r.check_in)<=d&&String(r.check_out)>d;
-  const reservationsByProperty=new Map(props.map(p=>[p.code,activeReservations.filter(r=>r.property===p.code)]));
-  const roomNightsFor=(list)=>list.reduce((sum,r)=>{
-    const from=String(r.check_in)>monthStart?String(r.check_in):monthStart;
-    const to=String(r.check_out)<monthAfter?String(r.check_out):monthAfter;
-    const nights=Math.max(0,Math.round((Date.parse(to+'T00:00:00')-Date.parse(from+'T00:00:00'))/86400000));
-    return sum+nights;
-  },0);
   const totalRooms=props.reduce((n,p)=>n+(Number(p.total_rooms)||0),0);
-  const capacity=totalRooms*daysInMonth;
-  const totalRN=roomNightsFor(activeReservations);
   const dailyRows=Array.from({length:daysInMonth},(_,i)=>{
     const day=stayMonth+'-'+pad(i+1);
     const byProp=props.map(p=>{
-      const list=(reservationsByProperty.get(p.code)||[]).filter(r=>overlaps(r,day));
-      return {code:p.code,name:p.name,rooms:Number(p.total_rooms)||0,sold:list.length};
+      const sold=dailyMap.get(p.code+'|'+day)||0;
+      return {code:p.code,name:p.name,rooms:Number(p.total_rooms)||0,sold};
     });
     return {day,byProp,sold:byProp.reduce((n,x)=>n+x.sold,0),capacity:totalRooms};
   });
-  const activeCount=activeReservations.length;
+  const totalRN=dailyRows.reduce((n,d)=>n+d.sold,0);
+  const capacity=totalRooms*daysInMonth;
   const monthBookings=S.res.filter(r=>selected.includes(r.property)&&String(r.check_in||'').startsWith(stayMonth)&&String(r.booking_date||'').startsWith(currentMonth));
   const monthCancellations=S.cancellations.filter(r=>selected.includes(r.property)&&String(r.check_in||'').startsWith(stayMonth)&&String(r.cancellation_date||'').startsWith(currentMonth));
-  const totalBookings=monthBookings.length;
-  const totalCancelled=monthCancellations.length;
+  const totalBookings=monthBookings.length,totalCancelled=monthCancellations.length;
+  const overbooked=dailyRows.some(d=>d.byProp.some(x=>x.sold>x.rooms));
   const monthButtons=[0,1,2,3,4].map(i=>{
     const d=new Date(currentMonth+'-01T00:00:00');d.setMonth(d.getMonth()+i);
     return '<button class="tab '+(i===offset?'on':'')+'" data-pace-month="'+i+'">'+(i===0?'This month':i===1?'Next month':'In '+i+' months')+' · '+MN[d.getMonth()]+' '+d.getFullYear()+'</button>';
   }).join('');
   const controls='<div class="bar">'+sharedPropertyFilter()+monthButtons+'</div>';
   const cards='<div class="cards">'+
-    kpiHelp('Live room nights on the books',fmt(totalRN),monthLabel+' · '+activeCount.toLocaleString('en-PH')+' active reservation records')+
-    kpiHelp('OTB occupancy',capacity?pct(totalRN,capacity):'–','Room nights on the books ÷ total sellable room nights. Based on the current property room inventory.')+
+    kpiHelp('Live room nights on the books',fmt(totalRN),monthLabel+' · sum of room-level Cloudbeds assignments for each stay date')+
+    kpiHelp('OTB occupancy',capacity?pct(totalRN,capacity):'–','Room nights on the books ÷ total room-night inventory for the selected month.')+
     kpiHelp('Reservations booked this month',fmt(totalBookings),'Booking date is in '+currentMonth+' and stay month is '+monthLabel+'.')+
     kpiHelp('Cancellations this month',fmt(totalCancelled),'Cancellation date is in '+currentMonth+' and stay month is '+monthLabel+'.')+
     '</div>';
@@ -2649,8 +2648,8 @@ function pace(){
     return '<tr><td>'+d+'</td><td>'+fmt(booked)+'</td><td>'+fmt(cancelled)+'</td><td><b>'+fmt(booked-cancelled)+'</b></td></tr>';
   }).join('');
   $('#view').innerHTML=controls+cards+
-    '<div class="p"><div class="pace-cal-title"><div><h3>Live on-the-books by stay date · '+monthLabel+'</h3><small>Calculated directly from current Cloudbeds-synced reservation records. Each date counts active reservations staying in-house that night.</small></div></div>'+table+
-    '<p class="note">Source: public.reservations, populated by Cloudbeds reservation sync. Confirmed and in-house statuses are included; cancelled, checked-out, no-show and pending records are excluded. Occupancy uses the current room inventory.</p></div>'+
+    '<div class="p"><div class="pace-cal-title"><div><h3>Live on-the-books by stay date · '+monthLabel+'</h3><small>Each date counts individual room assignments from Cloudbeds reservation room details, using each room’s own stay dates.</small></div></div>'+table+
+    '<p class="note">Source: Cloudbeds reservation room-level staging data. Confirmed and checked-in rooms are included; cancelled, checked-out, no-show and not-confirmed records are excluded. Occupancy is calculated against the current property room inventory. '+(overbooked?'Warning: at least one property/date exceeds its configured room inventory. Review inventory or overlapping assignments.':'Room counts do not exceed configured property inventory in this selected month.')+'</p></div>'+
     '<div class="p"><h3>Daily booking activity · '+monthLabel+' stays</h3><p class="note">New bookings are grouped by actual booking date; cancellations by actual cancellation date. This is booking activity, not an invented historical OTB pickup series.</p><div class="daygrid-scroll"><table>'+activityHead+'<tbody>'+activityRows+'</tbody></table></div></div>';
   $('#view').querySelectorAll('[data-pace-month]').forEach(btn=>btn.addEventListener('click',()=>{S.paceMonthOffset=+btn.dataset.paceMonth;pace();}));
 }
