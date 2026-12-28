@@ -2610,10 +2610,9 @@ function pace(){
   // Report 188 is a stay-date occupancy forecast and is not a substitute.
   const byCapture=new Map();
   monthData.forEach(r=>{
-    const completeCapture=Number(r.row_count)===daysInStayMonth
-      && Number(r.first_stay_day)===1
-      && Number(r.last_stay_day)===daysInStayMonth;
-    if(!completeCapture)return;
+    // Report 96 snapshots are monthly aggregates (one row per property/stay month),
+    // not one row per stay date. Do not reject them using a day-of-month row count.
+    if(!r.snapshot_date||!r.property)return;
     if(!byCapture.has(r.snapshot_date))byCapture.set(r.snapshot_date,new Map());
     byCapture.get(r.snapshot_date).set(r.property,Number(r.rooms_sold)||0);
   });
@@ -2668,7 +2667,7 @@ function pace(){
   $('#view').innerHTML=controls+
     '<div class="p"><div class="pace-cal-title"><div><h3>Room nights on the books for '+label+', by upload day</h3><small>Each column is a saved Cloudbeds capture date. Values show month-to-date room nights on the books and occupancy.</small></div></div>'+
     '<div class="pace-cal-legend"><span><i class="pace-dot"></i> Upload available</span><span><i class="pace-dot otb"></i> No upload recorded</span><span>Pickup compares consecutive available captures for the same properties.</span></div>'+table+
-    '<p class="note">Source: Cloudbeds Report 188. Latest capture: '+(latest||'not available')+'. Historical values are preserved as uploaded; missing captures are not interpolated.</p></div>';
+    '<p class="note">Source: saved Cloudbeds Pace snapshots (Report 96). Latest capture: '+(latest||'not available')+'. Historical values are preserved as uploaded; missing captures are not interpolated.</p></div>';
   $('#pacePickupExpand')?.addEventListener('click',()=>{S.pacePickupOpen=!S.pacePickupOpen;pace();});
   $('#view').querySelectorAll('[data-pace-month]').forEach(btn=>btn.addEventListener('click',()=>{S.paceMonthOffset=+btn.dataset.paceMonth;pace();}));
 }
