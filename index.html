@@ -3508,10 +3508,10 @@ document.addEventListener('change', e => {
   const k=e.target.dataset.s; if (k){ S.pk[k]=+e.target.value; show(S.view); }
 });
 
-  /* Enforced 30-minute inactivity timeout. Rehydrates from Supabase on every page load
+  /* Enforced 15-minute inactivity timeout. Rehydrates from Supabase on every page load
      and checks again when a suspended/background tab becomes visible. */
 (()=> {
-  const TIMEOUT=30*60*1000, KEY='hhg_bi_last_activity_v2';
+  const TIMEOUT=15*60*1000, KEY='hhg_bi_last_activity_v2';
   let idleTimer=null, userId=null, signingOutForIdle=false, initialized=false;
   const storageKey=id=>KEY+':'+id;
   function readLast(id){
@@ -3540,14 +3540,14 @@ document.addEventListener('change', e => {
       userId=null;initialized=false;signingOutForIdle=false;
       $('#app').hidden=true;$('#login').hidden=false;$('#passwordGate').hidden=true;
       $('#em').value='';$('#pw').value='';
-      toast('You have been logged out due to 30 minutes of inactivity.','error',5000);
+      toast('You have been logged out due to 15 minutes of inactivity.','error',5000);
     }
   }
   async function enforceIdle(){
     if(!userId||signingOutForIdle||document.hidden)return;
     const last=readLast(userId);
     if(!last)writeLast(userId,Date.now());
-    else if(Date.now()-last>=TIMEOUT){await expireSession('30-minute inactivity limit');return;}
+    else if(Date.now()-last>=TIMEOUT){await expireSession('15-minute inactivity limit');return;}
     clearIdleTimer();
     const currentLast=readLast(userId)||Date.now();
     idleTimer=setTimeout(enforceIdle,Math.max(1000,TIMEOUT-(Date.now()-currentLast)));
