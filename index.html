@@ -1441,11 +1441,15 @@ async function start(user){
   if(S.pendingLoginAuditUser?.id===user.id){S.pendingLoginAuditUser=null;setTimeout(()=>recordAuthActivity('login',user),0);}
   $('#me').textContent = accountLabel + ' (' + S.role + ')';
   // Admin-only account tools live in the account settings menu, not the main sidebar.
-  $('#navAdmin').hidden = $('#navUsers').hidden = true;
-  // Revenue is available to authorized dashboard users; Rate Management remains out of the main workflow.
-  $('#navRates').hidden = true;
-  $('#navRecon').hidden = false;
-  $('#navApi').hidden = S.role !== 'admin';
+ 
+ 
+  const setHidden = (id, v) => { const el = document.getElementById(id); if (el) el.hidden = v; };
+   // Revenue is available to authorized dashboard users; Rate Management remains out of the main workflow.
+setHidden('navAdmin', true);
+setHidden('navUsers', true);
+setHidden('navRates', true);
+setHidden('navRecon', false);
+setHidden('navApi', S.role !== 'admin');
   document.querySelectorAll('.admin-only-menu').forEach(el=>el.hidden=S.role!=='admin');
 
   $('#acc').textContent = '';
