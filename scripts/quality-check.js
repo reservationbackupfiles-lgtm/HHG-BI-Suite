@@ -105,6 +105,7 @@ check('Idle activity guard', () => {
   if ([...storage.values()][0] !== initial) throw new Error('Reconfirmation reset activity');
   now += 300000; listeners.click();
   if (signOuts !== 1) throw new Error('Expired activity did not sign out');
+  Promise.resolve().then(async()=>{now+=1000;auth('SIGNED_IN',session);const stamp=[...storage.values()][0];if(stamp!==String(now))throw new Error('No fresh idle stamp');context.sb.auth.signOut=()=>Promise.resolve({error:new Error('offline')});now+=900000;listeners.click();await Promise.resolve();await Promise.resolve();if([...storage.values()][0]!==stamp)throw new Error('Failed sign-out erased idle timestamp');}).then(()=>console.log('PASS Idle sign-out failure')).catch(error=>{console.error('FAIL Idle sign-out failure',error);process.exitCode=1;});
 });
 const failed = checks.filter(item => !item.ok);
 for (const item of checks) {
