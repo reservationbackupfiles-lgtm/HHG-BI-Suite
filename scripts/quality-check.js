@@ -103,7 +103,7 @@ check('Idle activity guard', () => {
   if (initial !== String(now)) throw new Error('Sign in did not set activity');
   now += 600000; auth('TOKEN_REFRESHED', session); auth('SIGNED_IN', session);
   if ([...storage.values()][0] !== initial) throw new Error('Reconfirmation reset activity');
-  now += 300001; listeners.click();
+  now += 300000; listeners.click();
   if (signOuts !== 1) throw new Error('Expired activity did not sign out');
 });
 const failed = checks.filter(item => !item.ok);
