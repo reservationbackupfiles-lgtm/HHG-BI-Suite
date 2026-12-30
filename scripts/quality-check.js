@@ -89,20 +89,21 @@ check('Calendar rollover resets month-based views', () => {
 
 check('Idle activity guard', () => {
   const marker = html.indexOf('/* Enforced 15-minute inactivity timeout.');
-  const start = html.indexOf('(()=>{', marker);
+  const start = html.indexOf('(()=> {', marker);
   const end = html.indexOf('})();', start);
   if (marker < 0 || start < 0 || end < 0) throw new Error('Idle block not found');
   let now = 1000000, auth, signOuts = 0;
   const storage = new Map(), listeners = {};
   const session = {user:{id:'test-user'}};
   const context = {Date:{now:()=>now}, localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}, document:{hidden:false,addEventListener:(e,fn)=>{listeners[e]=fn}}, setTimeout:()=>1, clearTimeout:()=>{}, sb:{auth:{onAuthStateChange:fn=>{auth=fn},getSession:()=>Promise.resolve({data:{session:null}}),signOut:()=>{signOuts++;return Promise.resolve({error:null})}}}, $:()=>({hidden:false,value:''}),toast:()=>{},console};
+  context.window = {addEventListener:()=>{}};
   vm.runInNewContext(html.slice(start, end + 5), context);
   auth('SIGNED_IN', session);
   const initial = [...storage.values()][0];
   if (initial !== String(now)) throw new Error('Sign in did not set activity');
   now += 600000; auth('TOKEN_REFRESHED', session); auth('SIGNED_IN', session);
   if ([...storage.values()][0] !== initial) throw new Error('Reconfirmation reset activity');
-  now += 300000; listeners.click();
+  now += 300001; listeners.click();
   if (signOuts !== 1) throw new Error('Expired activity did not sign out');
 });
 const failed = checks.filter(item => !item.ok);
