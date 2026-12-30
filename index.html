@@ -1030,18 +1030,18 @@ th,td{padding:7px 8px;border-bottom:1px solid var(--line)}.btn{background:var(--
     <div class="login-brand-footer">H HOSPITALITY GROUP CORPORATION</div>
   </section>
   <section class="login-form-panel" aria-label="Sign in">
-    <div class="login-form-card">
+    <form class="login-form-card" id="loginForm" novalidate>
       <div class="login-form-heading">Welcome Back</div>
       <p class="login-form-intro">Sign in to your authorized HHG account.</p>
       <label for="em">Email address</label>
       <input id="em" type="email" autocomplete="username" placeholder="Enter your registered email address">
       <label for="pw">Password</label>
-      <input id="pw" type="password" autocomplete="new-password" placeholder="Enter your password">
+      <input id="pw" type="password" autocomplete="current-password" placeholder="Enter your password">
       <div class="login-links"><a id="forgotLink">Forgot password?</a></div>
-      <button class="btn" id="go" style="width:100%">Sign in</button>
+      <button type="submit" class="btn" id="go" style="width:100%">Sign in</button>
       <div class="err" id="lerr"></div>
       <p class="login-clock" id="lclock"></p>
-    </div>
+    </form>
     <button type="button" class="login-privacy-trigger" id="openPrivacy">Data Privacy Notice</button>
     <div class="login-copyright">HHG Accommodation BI <span>·</span> Internal Management System</div>
     <div class="login-signature">Designed by HHG Reservations Division | Revenue Management Group</div>
@@ -1210,7 +1210,7 @@ tick(); setInterval(tick, 1000);
 /* auth and password setup */
 $('#em').value = '';
 $('#pw').value = '';
-$('#go').onclick = async () => {
+$('#loginForm').onsubmit = async e => { e.preventDefault(); if ($('#go').disabled) return;
   $('#lerr').textContent = '';
   const email=$('#em').value.trim().toLowerCase(), password=$('#pw').value;
   if(!email||!password){$('#lerr').textContent='Enter your registered email address and password.';return;}
@@ -1242,7 +1242,7 @@ $('#go').onclick = async () => {
     btn.disabled=false;btn.textContent='Sign in';
   }
 };
-$('#pw').onkeydown = e => { if (e.key==='Enter') $('#go').click(); };
+
 $('#forgotLink').onclick = async () => {
   const email=window.prompt('Enter your registered email address to receive a password reset link:');
   if(!email)return;
