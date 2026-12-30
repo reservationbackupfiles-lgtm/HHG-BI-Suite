@@ -2,7 +2,7 @@ name: HHG BI quality checks
 
 on:
   push:
-    branches: [main]
+    branches: [main, qa-inactivity]
   pull_request:
     branches: [main]
 
