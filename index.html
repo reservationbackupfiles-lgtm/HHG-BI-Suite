@@ -1466,7 +1466,7 @@ setHidden('navApi', S.role !== 'admin');
 
   $('#view').innerHTML = '<p class="mu">Loading dashboard data…</p>';
   try{
-    const loaded=await load();
+    initialLoadCount++;const loaded=await load();
     if(!loaded){
       $('#view').innerHTML='<div class="err"><strong>Dashboard data could not be loaded.</strong><p>Please use Refresh Data to retry. Your sign-in is valid; this is a data-loading issue.</p></div>';
       return;
@@ -1476,7 +1476,7 @@ setHidden('navApi', S.role !== 'admin');
   }catch(error){
     console.error('[HHG BI] Post-login initialization failed:',error);
     $('#view').innerHTML='<div class="err"><strong>Dashboard initialization failed.</strong><p>'+String(error?.message||'Unknown error')+'</p><p>Your sign-in is valid. Please refresh the dashboard.</p></div>';
-  }
+  }finally{initialLoadCount--;}
 }
 function sourceCategory(value){
   const s=String(value||'').trim().toLowerCase().replace(/\s+/g,' ');
@@ -1600,7 +1600,7 @@ async function load(){
 
 const refreshBtn = document.getElementById('refreshData');
 
-let liveRefreshBusy=false, cloudbedsStagingImportActive=false, lastCalendarDate=today(), lastSuccessfulRefresh=null;
+let initialLoadCount=0, liveRefreshBusy=false, cloudbedsStagingImportActive=false, lastCalendarDate=today(), lastSuccessfulRefresh=null;
 function updateFreshness(){
   const el=$('#dataFreshness'); if(!el)return;
   el.textContent=lastSuccessfulRefresh
@@ -1608,7 +1608,7 @@ function updateFreshness(){
     : 'Data refresh: waiting for first load';
 }
 async function refreshLiveData({quiet=true,forceRender=true}={}){
-  if(cloudbedsStagingImportActive||liveRefreshBusy||!S.user||document.hidden)return;
+  if(cloudbedsStagingImportActive||(initialLoadCount>0&&quiet)||liveRefreshBusy||!S.user||document.hidden)return;
   liveRefreshBusy=true;
   const button=$('#refreshData');
   if(button&&!quiet){button.disabled=true;button.textContent='Refreshing…';}
@@ -1657,7 +1657,7 @@ setInterval(()=>{
   refreshLiveData({quiet:true,forceRender:true});
 },300000);
 document.addEventListener('visibilitychange',()=>{
-  if(!cloudbedsStagingImportActive&&!document.hidden&&S.user)refreshLiveData({quiet:true,forceRender:true});
+  if(!cloudbedsStagingImportActive&&!document.hidden&&S.user&&(!lastSuccessfulRefresh||Date.now()-lastSuccessfulRefresh.getTime()>=300000))refreshLiveData({quiet:true,forceRender:true});
 });
 
   
