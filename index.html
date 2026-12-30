@@ -3554,13 +3554,14 @@ document.addEventListener('change', e => {
   }
   function markActivity(){
     if(!userId||signingOutForIdle||document.hidden)return;
+    const last=readLast(userId);if(last&&Date.now()-last>=TIMEOUT){expireSession('15-minute inactivity limit');return;}
     writeLast(userId,Date.now());
     clearIdleTimer();idleTimer=setTimeout(enforceIdle,TIMEOUT);
   }
   function attachSession(session,event){
     const nextUserId=session?.user?.id;
     if(!nextUserId)return;
-    const isNewSignIn=event==='SIGNED_IN';
+    const isNewSignIn=event==='SIGNED_IN'&&(!initialized||userId!==nextUserId);
     userId=nextUserId;initialized=true;signingOutForIdle=false;
     if(isNewSignIn||!readLast(userId))writeLast(userId,Date.now());
     enforceIdle();
